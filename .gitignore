@@ -2,6 +2,8 @@ node_modules/
 dist/
 dist-lib/
 coverage/
+# Output of the Playwright MCP browser tool (screenshots, snapshots)
+.playwright-mcp/
 .vite/
 *.log
 *.local

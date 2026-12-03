@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { hGap, median } from '../src/geom';
+import { buildLedges, type ReachParams } from '../src/world/reach';
+import { mergeLines } from '../src/world/scanner';
+import { parseLineHeight, penguinHeight } from '../src/world/sizing';
+
+const P: ReachParams = {
+  maxUp: 100,
+  maxSide: 80,
+  ledgeWidth: 60,
+  ledgeHeight: 8,
+  targetX: 300,
+  pageWidth: 1000,
+};
+const plat = (x: number, y: number, w = 400) => ({ x, y, w, h: 10 });
+
+/** True if, from every platform, repeatedly going to a higher reachable one ends at the target. */
+function allClimbable(platforms: { x: number; y: number; w: number; h: number }[], targetTop: number): boolean {
+  return platforms.every((from) => {
+    if (from.y <= targetTop + 1) return true;
+    return platforms.some((q) => q !== from && q.y < from.y - 2 && q.y >= from.y - P.maxUp && hGap(from, q) <= P.maxSide);
+  });
+}
+
+describe('buildLedges', () => {
+  it('adds nothing when every gap is small', () => {
+    const ps = [plat(100, 0), plat(100, 80), plat(100, 160)];
+    expect(buildLedges(ps, 0, P)).toEqual([]);
+  });
+
+  it('bridges a tall gap with a chain of ledges', () => {
+    const ps = [plat(100, 0), plat(100, 400)];
+    const ledges = buildLedges(ps, 0, P);
+    expect(ledges.length).toBeGreaterThanOrEqual(4);
+    expect(allClimbable([...ps, ...ledges], 0)).toBe(true);
+  });
+
+  it('bridges a horizontal gap too wide to jump', () => {
+    const ps = [plat(0, 0, 100), plat(600, 50, 100)];
+    const ledges = buildLedges(ps, 0, P);
+    expect(allClimbable([...ps, ...ledges], 0)).toBe(true);
+  });
+
+  it('keeps ledges inside the page and leaning toward the target', () => {
+    const ps = [plat(0, 0, 1000), plat(0, 500, 1000)];
+    for (const l of buildLedges(ps, 0, P)) {
+      expect(l.x).toBeGreaterThanOrEqual(0);
+      expect(l.x + l.w).toBeLessThanOrEqual(1000);
+      expect(l.x).toBe(P.targetX - P.ledgeWidth / 2);
+    }
+  });
+
+  it('ignores platforms above the target', () => {
+    expect(buildLedges([plat(0, -500), plat(0, 0)], 0, P)).toEqual([]);
+  });
+});
+
+describe('mergeLines', () => {
+  it('joins the pieces of one visual line of the same block (text split by a link)', () => {
+    const merged = mergeLines([
+      { key: 1, x: 0, y: 100, w: 50, h: 20 },
+      { key: 1, x: 52, y: 101, w: 40, h: 20 },
+      { key: 1, x: 95, y: 100, w: 60, h: 20 },
+    ]);
+    expect(merged).toEqual([{ key: 1, x: 0, y: 100, w: 155, h: 21 }]);
+  });
+
+  it('keeps separate lines, separate blocks and far-apart pieces apart', () => {
+    const merged = mergeLines([
+      { key: 1, x: 0, y: 100, w: 50, h: 20 },
+      { key: 1, x: 0, y: 127, w: 50, h: 20 }, // next line
+      { key: 2, x: 52, y: 100, w: 50, h: 20 }, // other block
+      { key: 1, x: 300, y: 100, w: 50, h: 20 }, // same line, far away (column)
+    ]);
+    expect(merged).toHaveLength(4);
+  });
+});
+
+describe('sizing', () => {
+  it('parses px, unitless and normal line-heights', () => {
+    expect(parseLineHeight('27.2px', '17px')).toBeCloseTo(27.2);
+    expect(parseLineHeight('1.5', '20px')).toBe(30);
+    expect(parseLineHeight('normal', '20px')).toBe(24);
+  });
+
+  it('sizes the penguin at 1.5 × median line-height, clamped', () => {
+    expect(penguinHeight([20, 27, 30])).toBe(41);
+    expect(penguinHeight([10])).toBe(24);
+    expect(penguinHeight([100])).toBe(64);
+    expect(penguinHeight([])).toBe(36);
+  });
+
+  it('median', () => {
+    expect(median([3, 1, 2])).toBe(2);
+    expect(median([4, 1, 3, 2])).toBe(2.5);
+  });
+});

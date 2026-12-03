@@ -58,15 +58,59 @@ exactly as before.
    app, keys do not leak into its forms, and the layer stays above its UI.
    This is repeated after each phase, not only in Phase 6.
 
+## Other decisions
+
+- On-screen text is in French. Code and docs are in English.
+- Controls: `←/→` or `A/D` move, `Espace`/`↑`/`W` jump (hold for higher),
+  `↓`/`S` drop through a line, `Échap` pause/resume, `R` restart,
+  `P` start/stop (demo page).
+- The HUD sits bottom-left and lets clicks through (`pointer-events: none`):
+  a browser check showed that a top-right HUD covered the host's header button.
+  On screens under 600 px the key hints are hidden.
+- Two layer hosts (found in a browser check: ice was drawn over the sticky
+  header). The world host has `z-index: 0`: above page content, under the
+  host's own sticky/fixed UI. The HUD/overlay host has the maximum z-index.
+- **Ice ledges** (`src/world/reach.ts`): every platform below the goal must
+  have a higher platform within 80 % of the jump height and 2.5 H sideways.
+  Where there is none (tall image, big margin), the game draws an ice ledge.
+  Measured in the browser: H = 41 px, full jump 140 px, ledges assume 118 px.
+- When the page width changes (the text reflows), the penguin respawns above
+  the goal; fish and score are kept.
+- On the dev server only, `window.__penguinExe` exposes the running session
+  for browser checks. It is removed from production builds.
+- Every phase ends with `npm run check` (typecheck + unit tests), both
+  builds, and a browser check of the demo page. Browser checks are done
+  manually or with an MCP browser tool; they are not part of the repository.
+
+## Phase 3 (MVP): implemented
+
+- Penguin (inline SVG, idle/walk/jump/fall poses), size from line-height.
+- Physics: acceleration, friction, gravity, variable jump height, coyote
+  time, jump buffer, one-way platforms, drop-through, solid blocks.
+- Level from the DOM: each text line is a platform; form controls and
+  images are solid; boxes with a background or border give a platform on
+  their top edge; fixed/sticky elements are skipped.
+- Fish on words (8, spread top to bottom), drawn in the layer.
+- Freeze: elements landed on get a frost cap; frozen elements are slippery;
+  the HUD shows the share of the page frozen.
+- Goal: all fish, then land on the `<h1>` (or `[data-penguin="goal"]`); the
+  flag turns active once every fish is found. Win panel with time and
+  takeover, `R` to replay.
+- Camera: the page scrolls to keep the penguin in a band of the viewport.
+- Layout changes (resize, DOM changes, fonts) trigger a debounced rescan.
+- Supported `data-penguin` values: `ignore`, `solid`, `goal`.
+
 ## Architecture
 
-- `src/index.ts`: public API (`start`, `stop`, `toggle`, `isRunning`).
+- `src/index.ts`: public API (`start`, `stop`, `toggle`, `isRunning`,
+  `getState`, `isPaused`).
 - `src/core/`: fixed-step loop, keyboard input.
-- `src/ui/layer.ts`: the shadow-DOM layer (`world` in document coordinates,
-  `hud` in viewport coordinates). The host element is
-  `#penguin-exe-root[data-penguin="ignore"]`.
-- _Planned:_ `src/world/` (DOM scanner, colliders, observers), `src/physics/`,
-  `src/entities/`, `src/mechanics/`.
+- `src/game/game.ts`: one game session (rules, physics step, camera, win).
+- `src/world/`: `scanner.ts` (DOM to colliders), `reach.ts` (ice ledges),
+  `sizing.ts` (penguin size), `watcher.ts` (layout changes).
+- `src/physics/collide.ts`: collision resolution (pure, unit-tested).
+- `src/mechanics/`: `fish.ts`, `freeze.ts`.
+- `src/entities/penguin.ts`, `src/ui/` (layer, HUD, sprites, styles).
 
 Two builds: the demo site (`npm run build` → `dist/`) and the drop-in engine
 (`npm run build:lib` → `dist-lib/penguin-exe.es.js`, `penguin-exe.iife.js`).
@@ -78,5 +122,5 @@ Two builds: the demo site (`npm run build` → `dist/`) and the drop-in engine
 <button onclick="PenguinExe.toggle()">🐧</button>
 ```
 
-Optional markup for the host team, _planned_:
-`data-penguin="ignore | solid | ladder | goal | hazard"`.
+Optional markup for the host team: `data-penguin="ignore | solid | goal"`.
+_Planned:_ `ladder`, `hazard`.

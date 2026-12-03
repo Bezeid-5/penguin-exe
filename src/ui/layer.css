@@ -18,10 +18,12 @@
   overflow: visible;
 }
 
+/* Bottom-left and click-through: headers and their buttons usually sit at the
+   top of a page, and the HUD must never block the host app's UI. */
 .hud {
   position: fixed;
-  top: 12px;
-  right: 12px;
+  bottom: 12px;
+  left: 12px;
   display: flex;
   gap: 12px;
   align-items: center;
@@ -31,7 +33,7 @@
   color: var(--pxe-ice);
   font-size: 14px;
   line-height: 1.3;
-  pointer-events: auto;
+  pointer-events: none;
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
 }
 
@@ -41,6 +43,234 @@
 
 .hud strong {
   color: var(--pxe-accent);
+}
+
+.hud > span {
+  white-space: nowrap;
+}
+
+.hud .hint {
+  color: rgb(191 233 255 / 0.75);
+  font-size: 12px;
+}
+
+@media (max-width: 600px) {
+  .hud .hint {
+    display: none;
+  }
+}
+
+/* ---- World objects: all positioned with transform in document px. ---- */
+
+.world > div,
+.penguin,
+.fish,
+.ice,
+.ledge,
+.flag {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.penguin {
+  will-change: transform;
+}
+
+.penguin .sprite,
+.penguin svg,
+.fish svg,
+.flag svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.penguin svg {
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.25));
+}
+
+.penguin[data-anim='walk'] svg {
+  animation: pxe-waddle 0.28s ease-in-out infinite alternate;
+}
+
+.penguin[data-anim='jump'] svg {
+  transform: scale(0.92, 1.08);
+}
+
+.penguin[data-anim='fall'] svg {
+  transform: scale(1.04, 0.97);
+}
+
+@keyframes pxe-waddle {
+  from {
+    transform: rotate(-7deg);
+  }
+  to {
+    transform: rotate(7deg);
+  }
+}
+
+.fish {
+  width: var(--fish-w, 20px);
+  height: var(--fish-h, 14px);
+  animation: pxe-bob 1.4s ease-in-out infinite alternate;
+}
+
+.fish.eaten {
+  animation: pxe-eaten 0.35s ease-in forwards;
+}
+
+@keyframes pxe-bob {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 -4px;
+  }
+}
+
+@keyframes pxe-eaten {
+  to {
+    translate: 0 -24px;
+    opacity: 0;
+    scale: 1.4;
+  }
+}
+
+/* Frost cap drawn on top of a frozen platform. */
+.ice {
+  height: 6px;
+  margin-top: -4px;
+  border-radius: 3px;
+  background: linear-gradient(#ffffff, var(--pxe-ice));
+  box-shadow: 0 0 6px rgb(76 201 240 / 0.7);
+  opacity: 0.9;
+}
+
+/* A frozen solid (button, input, image) gets an icy glaze over its whole box. */
+.ice-solid {
+  margin-top: 0;
+  border-radius: 6px;
+  background: rgb(191 233 255 / 0.35);
+  box-shadow: inset 0 0 0 2px rgb(191 233 255 / 0.9), 0 0 8px rgb(76 201 240 / 0.6);
+}
+
+/* Ice ledges added by the game where the page has no way up. */
+.ledge {
+  border-radius: 4px;
+  background: linear-gradient(#ffffff, #9bd8f5);
+  box-shadow: 0 2px 0 #6cb9e0, 0 0 8px rgb(76 201 240 / 0.5);
+}
+
+.flag {
+  transform-origin: 10% 100%;
+  opacity: 0.35;
+  filter: grayscale(0.8);
+  transition: opacity 0.3s, filter 0.3s;
+}
+
+.flag[data-ready='true'] {
+  opacity: 1;
+  filter: none;
+  animation: pxe-wave 0.9s ease-in-out infinite alternate;
+}
+
+.flag[data-planted='true'] {
+  opacity: 1;
+  filter: drop-shadow(0 0 8px var(--pxe-accent));
+  animation: none;
+}
+
+@keyframes pxe-wave {
+  from {
+    rotate: -3deg;
+  }
+  to {
+    rotate: 3deg;
+  }
+}
+
+/* ---- Overlay (win screen) ---- */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(11 29 46 / 0.35);
+  pointer-events: none;
+}
+
+.overlay[hidden] {
+  display: none;
+}
+
+.panel {
+  pointer-events: auto;
+  max-width: min(92vw, 420px);
+  padding: 24px 28px;
+  border-radius: 16px;
+  background: var(--pxe-ink);
+  color: #fff;
+  text-align: center;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.4);
+}
+
+.panel h2 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  color: var(--pxe-accent);
+}
+
+.panel p {
+  margin: 8px 0;
+  line-height: 1.4;
+}
+
+.panel .stats {
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  color: var(--pxe-ice);
+}
+
+.panel .actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.panel button {
+  font: inherit;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--pxe-accent);
+  color: var(--pxe-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.panel button.secondary {
+  background: #2b4560;
+  color: #fff;
+}
+
+.panel button:focus-visible {
+  outline: 3px solid var(--pxe-ice);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {

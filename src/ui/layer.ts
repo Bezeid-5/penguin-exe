@@ -3,58 +3,102 @@ import layerCss from './layer.css?inline';
 /**
  * The game's own rendering layer (design amendment 1).
  *
- * Everything the game draws (penguin, fish, debris, HUD, overlays) lives in a
- * single shadow root attached to one host element appended to <body>. The host
- * page's DOM is never modified otherwise, so frameworks such as React/Next do
- * not see foreign nodes inside their trees, and CSS cannot leak either way.
+ * Everything the game draws lives in shadow roots attached to two host
+ * elements appended to <body>. The host page's DOM is never modified
+ * otherwise, so frameworks such as React/Next do not see foreign nodes inside
+ * their trees, and CSS cannot leak either way.
  *
- * - `world`: absolutely positioned at the document origin. Children use
- *   document coordinates (rect + scroll), so they scroll with the page.
- * - `hud`: position: fixed, viewport coordinates.
+ * Two hosts, because they need different stacking:
+ * - `host` (z-index 0) holds the `world`: penguin, fish, ice, ledges, flag, in
+ *   document coordinates. It paints above the page's normal content but under
+ *   the page's own sticky/fixed UI (headers, menus, modals with z-index > 0),
+ *   so the game never covers the app's navigation.
+ * - `uiHost` (max z-index) holds the HUD, the overlay (win screen) and the
+ *   screen-reader announcer, in viewport coordinates, always on top.
+ *
+ * The HUD is not a live region (its timer changes every second); messages for
+ * screen readers go through `announce()`.
  */
 export const HOST_ID = 'penguin-exe-root';
+export const UI_HOST_ID = 'penguin-exe-ui';
 
 export class Layer {
   readonly host: HTMLElement;
-  readonly root: ShadowRoot;
+  readonly uiHost: HTMLElement;
   readonly world: HTMLElement;
   readonly hud: HTMLElement;
+  readonly overlay: HTMLElement;
+  readonly announcer: HTMLElement;
 
   constructor(parent: HTMLElement = document.body) {
     document.getElementById(HOST_ID)?.remove();
+    document.getElementById(UI_HOST_ID)?.remove();
 
-    this.host = document.createElement('div');
-    this.host.id = HOST_ID;
-    // The game must never treat its own layer as part of the level.
-    this.host.dataset.penguin = 'ignore';
-    Object.assign(this.host.style, {
-      position: 'absolute',
-      top: '0',
-      left: '0',
-      width: '0',
-      height: '0',
-      overflow: 'visible',
-      zIndex: '2147483000',
-      pointerEvents: 'none',
-    } satisfies Partial<CSSStyleDeclaration>);
+    this.host = createHost(HOST_ID, '0');
+    this.uiHost = createHost(UI_HOST_ID, '2147483000');
 
-    this.root = this.host.attachShadow({ mode: 'open' });
-    const style = document.createElement('style');
-    style.textContent = layerCss;
+    this.world = div('world');
+    this.hud = div('hud');
+    this.overlay = div('overlay');
+    this.overlay.hidden = true;
+    this.announcer = div('sr-only');
+    this.announcer.setAttribute('role', 'status');
+    this.announcer.setAttribute('aria-live', 'polite');
 
-    this.world = document.createElement('div');
-    this.world.className = 'world';
+    attach(this.host, this.world);
+    attach(this.uiHost, this.hud, this.overlay, this.announcer);
+    parent.append(this.host, this.uiHost);
+  }
 
-    this.hud = document.createElement('div');
-    this.hud.className = 'hud';
-    this.hud.setAttribute('role', 'status');
-    this.hud.setAttribute('aria-live', 'polite');
+  /** True for the game's own host elements. */
+  owns(node: Node): boolean {
+    return node === this.host || node === this.uiHost;
+  }
 
-    this.root.append(style, this.world, this.hud);
-    parent.append(this.host);
+  /** Adds a sub-layer to the world. Later sub-layers are drawn on top. */
+  addWorldLayer(name: string): HTMLElement {
+    const el = div(name);
+    this.world.append(el);
+    return el;
+  }
+
+  announce(message: string): void {
+    this.announcer.textContent = message;
   }
 
   destroy(): void {
     this.host.remove();
+    this.uiHost.remove();
   }
+}
+
+function createHost(id: string, zIndex: string): HTMLElement {
+  const host = document.createElement('div');
+  host.id = id;
+  // The game must never treat its own layer as part of the level.
+  host.dataset.penguin = 'ignore';
+  Object.assign(host.style, {
+    position: 'absolute',
+    top: '0',
+    left: '0',
+    width: '0',
+    height: '0',
+    overflow: 'visible',
+    zIndex,
+    pointerEvents: 'none',
+  } satisfies Partial<CSSStyleDeclaration>);
+  return host;
+}
+
+function attach(host: HTMLElement, ...children: HTMLElement[]): void {
+  const root = host.attachShadow({ mode: 'open' });
+  const style = document.createElement('style');
+  style.textContent = layerCss;
+  root.append(style, ...children);
+}
+
+function div(className: string): HTMLElement {
+  const el = document.createElement('div');
+  el.className = className;
+  return el;
 }
