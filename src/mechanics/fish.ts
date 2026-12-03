@@ -6,6 +6,11 @@ import { FISH_SVG } from '../ui/sprites';
  * offsets) and drawn in the game layer just above it; the page is not changed
  * (amendment 1). After a layout change, fish follow their word; if the word is
  * gone (re-render, text removed), the fish moves to another word.
+ *
+ * A fish never covers text: it only goes above a word where its spot is free
+ * of every text line, block and other fish (`setObstacles`). In dense text
+ * that means the first line of a paragraph, a heading, a list item. If a
+ * reflow makes a fish cover text, it moves to another free word.
  */
 interface Fish {
   node: Text;
@@ -21,6 +26,7 @@ interface WordRef {
   start: number;
   end: number;
   y: number;
+  rect: DOMRect;
 }
 
 const WORD = /\p{L}{4,}/gu;
@@ -29,6 +35,7 @@ const MAX_WORDS = 3000;
 export class FishSchool {
   private fish: Fish[] = [];
   private size = { w: 20, h: 14 };
+  private obstacles: readonly Rect[] = [];
 
   constructor(private readonly container: HTMLElement) {}
 
@@ -40,11 +47,16 @@ export class FishSchool {
     return this.fish.reduce((n, f) => n + (f.collected ? 1 : 0), 0);
   }
 
+  /** Text lines and blocks (document px) a fish must not cover. */
+  setObstacles(rects: readonly Rect[]): void {
+    this.obstacles = rects;
+  }
+
   /** Picks `count` words spread from top to bottom of the page, outside `avoid`. */
   place(textNodes: readonly Text[], count: number, avoid: Element | undefined, H: number): void {
     this.clear();
     this.setSize(H);
-    const words = collectWords(textNodes, avoid);
+    const words = this.freeWords(collectWords(textNodes, avoid));
     const picks = spreadPick(words, count);
     for (const w of picks) {
       const el = document.createElement('div');
@@ -60,17 +72,32 @@ export class FishSchool {
   layout(textNodes: readonly Text[], avoid: Element | undefined, H?: number): void {
     if (H !== undefined) this.setSize(H);
     let spare: WordRef[] | null = null;
+    const placed: Rect[] = [];
     for (const f of this.fish) {
       if (f.collected) continue;
       let r = wordRect(f.node, f.start, f.end);
+      if (r && !this.isFree(this.spotFor(r), placed)) r = null;
       if (!r) {
-        spare ??= collectWords(textNodes, avoid).filter((w) => !this.fish.some((o) => o.node === w.node && o.start === w.start));
+        spare ??= this.freeWords(collectWords(textNodes, avoid)).filter(
+          (w) => !this.fish.some((o) => o.node === w.node && o.start === w.start),
+        );
         const w = spare.splice(Math.floor(Math.random() * spare.length), 1)[0];
         if (w) {
           f.node = w.node;
           f.start = w.start;
           f.end = w.end;
           r = wordRect(w.node, w.start, w.end);
+          // Two fish could get spots that touch: take a free spot if there is one.
+          if (r && !this.isFree(this.spotFor(r), placed)) {
+            const alt = spare.findIndex((o) => this.isFree(this.spotFor(o.rect), placed));
+            if (alt >= 0) {
+              const o = spare.splice(alt, 1)[0]!;
+              f.node = o.node;
+              f.start = o.start;
+              f.end = o.end;
+              r = wordRect(o.node, o.start, o.end);
+            }
+          }
         }
       }
       if (!r) {
@@ -79,12 +106,8 @@ export class FishSchool {
         f.el.remove();
         continue;
       }
-      f.rect = {
-        x: r.left + window.scrollX + r.width / 2 - this.size.w / 2,
-        y: r.top + window.scrollY - this.size.h - 2,
-        w: this.size.w,
-        h: this.size.h,
-      };
+      f.rect = this.spotFor(r);
+      placed.push(f.rect);
       f.el.style.transform = `translate3d(${f.rect.x}px, ${f.rect.y}px, 0)`;
     }
   }
@@ -126,6 +149,26 @@ export class FishSchool {
     this.fish = [];
   }
 
+  /** Where a fish above this word would be (document px). */
+  private spotFor(r: DOMRect): Rect {
+    return {
+      x: r.left + window.scrollX + r.width / 2 - this.size.w / 2,
+      y: r.top + window.scrollY - this.size.h - 2,
+      w: this.size.w,
+      h: this.size.h,
+    };
+  }
+
+  private isFree(spot: Rect, others: readonly Rect[] = []): boolean {
+    return !this.obstacles.some((o) => overlaps(spot, o)) && !others.some((o) => overlaps(spot, o));
+  }
+
+  /** Words with a free spot above them; all words if none has one (fish must exist). */
+  private freeWords(words: WordRef[]): WordRef[] {
+    const free = words.filter((w) => this.isFree(this.spotFor(w.rect)));
+    return free.length > 0 ? free : words;
+  }
+
   private setSize(H: number): void {
     this.size = { w: Math.round(H * 0.55), h: Math.round(H * 0.38) };
     this.container.style.setProperty('--fish-w', `${this.size.w}px`);
@@ -150,7 +193,7 @@ function collectWords(textNodes: readonly Text[], avoid: Element | undefined): W
       const start = m.index;
       const end = start + m[0].length;
       const r = wordRect(node, start, end);
-      if (r) out.push({ node, start, end, y: r.top + window.scrollY });
+      if (r) out.push({ node, start, end, y: r.top + window.scrollY, rect: r });
       if (out.length >= MAX_WORDS) return out;
     }
   }

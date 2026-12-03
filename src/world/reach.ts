@@ -1,7 +1,7 @@
 import { clamp, hGap, type Rect } from '../geom';
 
 export interface ReachParams {
-  /** Highest climb (px) between two platform tops. */
+  /** Highest climb (px) between two platform tops: jump + wing flap, with margin. */
   maxUp: number;
   /** Widest horizontal gap (px) between two platforms. */
   maxSide: number;
@@ -16,55 +16,103 @@ export interface ReachParams {
 }
 
 /**
+ * True if the penguin can go from platform `a` to platform `b` directly:
+ * - up: `b` higher by at most `maxUp`, at most `maxSide` away sideways;
+ * - across or down: `b` at the same height or lower, at most `maxSide` away
+ *   (jump across a gap, or walk off and fall);
+ * - by a climbable column (ladder, or the side of a block for wall jumps)
+ *   next to `a`, whose top `b` is near.
+ */
+export function canReach(a: Rect, b: Rect, p: ReachParams, columns: readonly Rect[] = []): boolean {
+  if (a === b) return false;
+  const side = hGap(a, b);
+  if (b.y >= a.y - 2) return side <= p.maxSide;
+  if (a.y - b.y <= p.maxUp && side <= p.maxSide) return true;
+  return columns.some(
+    (c) =>
+      hGap(a, c) <= p.maxSide &&
+      c.y < a.y - 2 &&
+      c.y + c.h >= a.y - p.maxUp &&
+      b.y >= c.y - p.maxUp &&
+      hGap(b, c) <= p.maxSide,
+  );
+}
+
+/** Platforms from which the goal (platforms at or above `targetTop`) can be reached. */
+export function reachesGoal(
+  platforms: readonly Rect[],
+  targetTop: number,
+  p: ReachParams,
+  columns: readonly Rect[] = [],
+): Set<Rect> {
+  const good = new Set<Rect>(platforms.filter((r) => r.y <= targetTop + 1));
+  grow(platforms, good, p, columns);
+  return good;
+}
+
+function grow(all: readonly Rect[], good: Set<Rect>, p: ReachParams, columns: readonly Rect[]): void {
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const a of all) {
+      if (good.has(a)) continue;
+      for (const b of good) {
+        if (canReach(a, b, p, columns)) {
+          good.add(a);
+          changed = true;
+          break;
+        }
+      }
+    }
+  }
+}
+
+/**
  * Last-resort fallback that keeps the goal reachable from anywhere on the page.
  *
- * Every platform below `targetTop` must have a strictly higher platform within
- * jump reach, or a ladder it can climb. Where neither exists (a tall image, a
- * big margin), ice ledges are added between the stuck platform and the
- * nearest higher one, evenly spaced, placed where both can be reached.
- * Following "always a higher platform in reach" from any platform ends at the
- * goal's height. The ledges are drawn by the game; the page is not changed.
+ * The page is a graph of platforms (see canReach): moves up, across, down,
+ * and along ladders and block sides (wall jumps). Platforms that cannot reach
+ * the goal get ice ledges, cheapest repair first: the stuck platform and the
+ * already-good platform above it that need the fewest ledges between them.
+ * After each repair, platforms that can now reach the new ledges count as
+ * fixed too, so one chain serves a whole row of cards. The ledges are drawn by
+ * the game; the page is not changed.
  *
- * Only `x`, `y` (the top) and `w` of each platform are used. Ladders are
- * climbable rects: any platform near a ladder can reach the ladder's top.
+ * Only `x`, `y` (the top) and `w` of each platform are used.
  */
 export function buildLedges(
   platforms: readonly Rect[],
   targetTop: number,
   p: ReachParams,
-  ladders: readonly Rect[] = [],
+  columns: readonly Rect[] = [],
   maxLedges = 300,
 ): Rect[] {
   const all: Rect[] = [...platforms];
   const ledges: Rect[] = [];
-  const queue: Rect[] = platforms.filter((r) => r.y > targetTop + 1);
-  const step = p.maxUp * 0.9;
+  const good = reachesGoal(all, targetTop, p, columns);
+  // maxUp already keeps a safety margin (REACH_SAFETY): ledges use it whole.
+  const step = p.maxUp * 0.98;
 
-  while (queue.length > 0 && ledges.length < maxLedges) {
-    const from = queue.pop()!;
-    if (from.y <= targetTop + 1) continue;
-    if (canClimb(from, all, ladders, p)) continue;
+  while (ledges.length < maxLedges) {
+    const bad = all.filter((a) => !good.has(a));
+    if (bad.length === 0) break;
 
-    // Nearest higher platform: closest sideways first, then lowest above.
-    const above = all.filter((q) => q !== from && q.y < from.y - 2);
-    above.sort((a, b) => hGap(from, a) - hGap(from, b) || b.y - a.y);
-    const near = above.filter((q) => hGap(from, q) <= p.maxSide);
-    const to = near.sort((a, b) => b.y - a.y)[0] ?? above[0];
-    const toY = to ? Math.max(to.y, targetTop) : Math.max(targetTop, from.y - p.maxUp);
+    // Cheapest vertical chain from a stuck platform to a good one above it.
+    let best: { from: Rect; to: Rect; count: number } | null = null;
+    for (const from of bad) {
+      for (const to of good) {
+        if (to.y >= from.y - 2 || hGap(from, to) > p.maxSide) continue;
+        const gap = from.y - Math.max(to.y, targetTop);
+        const count = Math.max(1, Math.ceil(gap / step) - 1);
+        if (!best || count < best.count || (count === best.count && from.y < best.from.y)) {
+          best = { from, to, count };
+        }
+      }
+    }
 
-    const gap = from.y - toY;
-    if (to && hGap(from, to) > p.maxSide) {
-      // Too far sideways: one step toward it, a little higher.
-      const w = p.ledgeWidth;
-      const side = to.x + to.w / 2 < from.x + from.w / 2 ? -1 : 1;
-      const x = side < 0 ? from.x - p.maxSide * 0.8 - w : from.x + from.w + p.maxSide * 0.8;
-      const y = from.y - Math.min(step, Math.max(gap / 2, 4));
-      const x0 = clamp(x, 0, Math.max(0, p.pageWidth - w));
-      const ledge: Rect = { x: freeX(x0, y, x0 - p.maxSide * 0.4, x0 + p.maxSide * 0.4, p), y, w, h: p.ledgeHeight };
-      ledges.push(ledge);
-      all.push(ledge);
-    } else {
-      const count = Math.max(1, Math.ceil(gap / step) - 1);
+    if (best) {
+      const { from, to, count } = best;
+      const gap = from.y - Math.max(to.y, targetTop);
       const { x, lo, hi } = ledgeX(from, to, p);
       for (let i = 1; i <= count && ledges.length < maxLedges; i++) {
         const y = from.y - (gap * i) / (count + 1);
@@ -72,36 +120,49 @@ export function buildLedges(
         ledges.push(ledge);
         all.push(ledge);
       }
+    } else {
+      // Every good platform above is too far sideways: one step toward the
+      // nearest one, a little higher, from the highest stuck platform.
+      const from = bad.reduce((m, a) => (a.y < m.y ? a : m));
+      const above = [...good].filter((q) => q.y < from.y - 2);
+      const to = above.sort((a, b) => hGap(from, a) - hGap(from, b))[0];
+      const w = p.ledgeWidth;
+      const sideways = to ? (to.x + to.w / 2 < from.x + from.w / 2 ? -1 : 1) : p.targetX < from.x ? -1 : 1;
+      const rawX = sideways < 0 ? from.x - p.maxSide * 0.8 - w : from.x + from.w + p.maxSide * 0.8;
+      const gap = to ? from.y - Math.max(to.y, targetTop) : p.maxUp;
+      const y = from.y - Math.min(step, Math.max(gap / 2, 4));
+      const x0 = clamp(rawX, 0, Math.max(0, p.pageWidth - w));
+      const ledge: Rect = { x: freeX(x0, y, x0 - p.maxSide * 0.4, x0 + p.maxSide * 0.4, p), y, w, h: p.ledgeHeight };
+      ledges.push(ledge);
+      all.push(ledge);
     }
-    // The top ledge must itself lead somewhere: check it like any platform.
-    queue.push(ledges[ledges.length - 1]!);
+    grow(all, good, p, columns);
   }
   return ledges;
 }
 
-function canClimb(from: Rect, all: readonly Rect[], ladders: readonly Rect[], p: ReachParams): boolean {
-  const byJump = all.some(
-    (q) => q !== from && q.y < from.y - 2 && q.y >= from.y - p.maxUp && hGap(from, q) <= p.maxSide,
-  );
-  if (byJump) return true;
-  // A ladder that starts at or below this platform's height (or within jump
-  // reach above it) and ends higher.
-  return ladders.some(
-    (l) => hGap(from, l) <= p.maxSide && l.y < from.y - 2 && l.y + l.h >= from.y - p.maxUp,
-  );
-}
-
-/** x for a ledge reachable from `from` and from which `to` is reachable, leaning toward targetX. */
+/**
+ * x for a ledge reachable from `from` and from which `to` is reachable,
+ * leaning toward targetX. Prefers a ledge that overlaps both platforms (half
+ * the side reach), else any x within side reach of both, else within reach
+ * of `from` only.
+ */
 function ledgeX(from: Rect, to: Rect | undefined, p: ReachParams): { x: number; lo: number; hi: number } {
   const w = p.ledgeWidth;
-  let lo = from.x - p.maxSide / 2;
-  let hi = from.x + from.w - w + p.maxSide / 2;
+  /** x range of a ledge at most `side` px sideways of `r`. */
+  const range = (r: Rect, side: number): [number, number] => [r.x - w - side, r.x + r.w + side];
+  const near = (r: Rect): [number, number] => [r.x - p.maxSide / 2, r.x + r.w - w + p.maxSide / 2];
+  let [lo, hi] = near(from);
   if (to) {
-    const lo2 = to.x - p.maxSide / 2;
-    const hi2 = to.x + to.w - w + p.maxSide / 2;
-    if (Math.max(lo, lo2) <= Math.min(hi, hi2)) {
-      lo = Math.max(lo, lo2);
-      hi = Math.min(hi, hi2);
+    for (const [[a1, b1], [a2, b2]] of [
+      [near(from), near(to)],
+      [range(from, p.maxSide * 0.95), range(to, p.maxSide * 0.95)],
+    ] as const) {
+      if (Math.max(a1, a2) <= Math.min(b1, b2)) {
+        lo = Math.max(a1, a2);
+        hi = Math.min(b1, b2);
+        break;
+      }
     }
   }
   const max = Math.max(0, p.pageWidth - w);

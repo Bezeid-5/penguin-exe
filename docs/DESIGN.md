@@ -204,6 +204,47 @@ exactly as before.
   the game's layers are click-through, so they are not hit. Only text nodes
   that are part of the level can be pecked.
 
+## Fewer ledges, header inset, fish spacing
+
+- **Wing flap:** one small second jump in the air (+1.4 H in theory), refilled
+  on landing, on a ladder and by a wall jump. Measured (fixed-step
+  simulation): jump 3.43 H, jump + flap 4.72 H.
+- **Wall jump:** the sides of blocks (role box or solid, media backdrops too)
+  at least 1.5 H tall, with room outside them, are walls. In the air, holding
+  toward one clings to it (slow slide, 3 H/s); a card or image side, which
+  does not block sideways, stops the penguin when it is held toward. Jump
+  off: 0.85 of the jump speed, pushed 3.5 H/s away; holding back toward the
+  wall lets the penguin climb the same side. Measured: 19 wall jumps up a
+  column of cards, 20 H.
+- **Reach model** (`src/world/reach.ts`): a graph of platforms. Moves: up by
+  at most `maxUp` = (jump + flap) × 0.8 = 4.0 H, across or down by at most
+  2.5 H sideways, and along ladders and walls. Ledges repair the platforms
+  that cannot reach the goal, cheapest repair first (fewest ledges), and the
+  graph is recomputed after each repair, so a whole row of cards shares one
+  chain. The in-browser check uses the same moves, from the start point,
+  with solids blocking jumps.
+- **Stress page now** (before: 26 / 25 / 24 ledges):
+
+  | Width | Colliders | Ice ledges | Walls | Game fps | Goal and 8 fish reachable |
+  |---|---|---|---|---|---|
+  | 1280 | 91 | 7 | 28 | 60 | yes |
+  | 768 | 94 | 7 | 13 to 19 | 60 | yes |
+  | 390 | 124 | 4 | 16 | 59 | yes |
+
+  The demo page still needs 0 ledges at 1280, 768 and 390 px.
+- **Top inset:** the bottom of the page's fixed/sticky bars at the top of the
+  viewport is measured every 15 frames by hit-testing the top edge (it also
+  finds bars outside `root`). The camera band starts below it, the compass
+  stays below it, and on a win the page scrolls so the flag clears it. When
+  the penguin or the planted flag is under the bar and the page cannot
+  scroll further up (title right under a fixed header), the world layer is
+  drawn above the bar for that time, then goes back under it.
+- **Fish spacing:** a fish only goes above a word if its spot covers no text
+  line, block or other fish; in dense text that is the first line of a
+  paragraph, a heading or a list item. After a reflow, a fish that would
+  cover text moves to another free word. Checked: 0 overlaps over 256 fish
+  (8 games × 4 page/width pairs).
+
 ## Architecture
 
 - `src/index.ts`: public API (`start`, `stop`, `toggle`, `isRunning`,

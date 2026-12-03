@@ -23,6 +23,13 @@ export const PHYS = {
   coyoteTime: 0.1,
   jumpBuffer: 0.12,
   dropThroughTime: 0.25,
+  /** Extra height of the mid-air wing flap (once per jump). */
+  flapHeight: 1.4, // H
+  /** Wall jump: share of the full jump speed, and push away from the wall. */
+  wallJumpFactor: 0.85,
+  wallKick: 3.5, // H/s
+  /** Fall speed while holding toward a wall. */
+  wallSlide: 3, // H/s
   climbSpeed: 4, // H/s
   climbSideSpeed: 2.5, // H/s
 } as const;
@@ -43,3 +50,15 @@ export const HEIGHT_PER_LINE = 1.5;
 export function jumpVelocity(H: number): number {
   return Math.sqrt(2 * PHYS.gravity * H * PHYS.jumpHeight * H);
 }
+
+export function flapVelocity(H: number): number {
+  return Math.sqrt(2 * PHYS.gravity * H * PHYS.flapHeight * H);
+}
+
+/** Height (px) the reach checks assume the penguin can climb: jump + flap, with margin. */
+export function reachUp(H: number): number {
+  return (PHYS.jumpHeight + PHYS.flapHeight) * H * REACH_SAFETY;
+}
+
+/** Shortest side of a block (in H) that the penguin can cling to and wall-jump from. */
+export const WALL_MIN_HEIGHT = 1.5;

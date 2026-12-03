@@ -11,6 +11,12 @@ export class Compass {
   private readonly arrow: HTMLElement;
   private readonly icon: HTMLElement;
   private iconKind: CompassIcon | null = null;
+  private topInset = 0;
+
+  /** Height of the page's fixed header: the pointer stays below it. */
+  setTopInset(px: number): void {
+    this.topInset = px;
+  }
 
   constructor(container: HTMLElement) {
     this.el = document.createElement('div');
@@ -40,7 +46,7 @@ export class Compass {
       this.el.hidden = true;
       return;
     }
-    const top = 96;
+    const top = Math.max(60, this.topInset + 36);
     const bottom = vh - 110;
     const left = 36;
     const right = vw - 36;

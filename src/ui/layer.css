@@ -580,6 +580,24 @@ kbd {
   }
 }
 
+/* Wing flap: a quick squash and stretch. Cling: pressed flat against the wall. */
+.penguin[data-anim='flap'] svg {
+  animation: pxe-flap 0.1s ease-in-out 3 alternate;
+}
+
+.penguin[data-anim='cling'] svg {
+  transform: rotate(-6deg) scale(0.95, 1.02);
+}
+
+@keyframes pxe-flap {
+  from {
+    transform: scale(1.12, 0.9);
+  }
+  to {
+    transform: scale(0.92, 1.08) translateY(-6%);
+  }
+}
+
 /* Peck: a quick bow toward the facing side (the sprite is mirrored for left). */
 .penguin[data-anim='peck'] svg {
   transform: rotate(16deg) translate(6%, 4%);

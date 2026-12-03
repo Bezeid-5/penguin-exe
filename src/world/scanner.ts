@@ -51,6 +51,8 @@ export interface ScanResult {
   goalKey: number;
   pageWidth: number;
   pageHeight: number;
+  /** Full boxes of blocks (role box or solid, media backdrops too): their sides are walls. */
+  blocks: (Rect & { key: number })[];
   /** Top of the floor: the bottom of `root` (the page bottom for <body>). */
   floorY: number;
   /** Boxes of [data-penguin="ignore"] elements (document px): no ledge over them. */
@@ -115,6 +117,10 @@ export function scanPage(root: Element): ScanResult {
   const portals: Portal[] = [];
   const rejected = new Set<Element>();
   const ignored: Rect[] = [];
+  const blocks: (Rect & { key: number })[] = [];
+  const addBlock = (r: DOMRect, key: number): void => {
+    blocks.push({ key, x: r.left + sx, y: r.top + sy, w: r.width, h: r.height });
+  };
 
   const colliders: Collider[] = [];
   let nextId = 0;
@@ -186,6 +192,7 @@ export function scanPage(root: Element): ScanResult {
       if (r.width >= 4 && r.height >= 4) {
         const key = keyOf(el);
         addCollider(r, 'solid', key);
+        addBlock(r, key);
         setRole(key, 'solid');
         if (MEDIA_TAGS.has(el.localName) && el.getAttribute('data-penguin') !== 'solid') mediaKeys.add(key);
       }
@@ -197,6 +204,7 @@ export function scanPage(root: Element): ScanResult {
       if (r.width >= MIN_BOX_WIDTH && r.height >= 6) {
         const key = keyOf(el);
         addCollider(r, 'platform', key, Math.min(r.height, BOX_PLATFORM_HEIGHT));
+        addBlock(r, key);
         setRole(key, 'box');
       }
     }
@@ -270,6 +278,7 @@ export function scanPage(root: Element): ScanResult {
     pageHeight,
     floorY,
     ignored,
+    blocks,
   };
 }
 

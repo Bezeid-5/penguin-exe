@@ -16,6 +16,8 @@ export interface PanelAction {
 const CONTROLS: [string[], string][] = [
   [['←', '→'], 'Se déplacer'],
   [['Espace'], 'Sauter (maintenir pour sauter plus haut)'],
+  [['Espace'], 'En l’air : battre des ailes, une fois'],
+  [['Espace'], 'Contre le bord d’un bloc : saut mural'],
   [['↓'], 'Descendre à travers une ligne'],
   [['↑'], 'Grimper le long d’une liste'],
   [['E'], 'Entrer dans un lien'],

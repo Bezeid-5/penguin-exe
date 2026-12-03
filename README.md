@@ -45,6 +45,8 @@ On the demo page, press `P` or click "Libérer le pingouin" to start.
 |---|---|
 | `←` `→` / `A` `D` | Move |
 | `Espace` / `↑` / `W` | Jump (hold for a higher jump) |
+| `Espace` in the air | Wing flap: a small second jump, once per jump |
+| `Espace` against a block's side | Wall jump (hold toward the side to cling and slide) |
 | `↓` / `S` | Drop through a line of text |
 | `↑` / `↓` on a list | Climb the list's ladder (`Espace` jumps off) |
 | `E` on a link | Take the portal to the link's target |
@@ -135,6 +137,11 @@ Without any attribute:
 - images taller than 4 lines of text, or with text over them (a hero image),
   are backdrops: the penguin stands on their top edge and passes through
   them from below;
+- the sides of blocks (cards, boxes with a background or border, images,
+  controls) at least 1.5 penguin-heights tall are walls for wall jumps;
+- fixed or sticky bars at the top of the screen are measured: the camera
+  keeps the penguin below them, and when the penguin or the flag is under
+  one and the page cannot scroll further up, they are drawn over it;
 - where the page has no way up (big margins, tall images), the game adds ice
   ledges and logs how many in the console.
 

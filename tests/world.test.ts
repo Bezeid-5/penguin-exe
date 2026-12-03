@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hGap, median } from '../src/geom';
-import { buildLedges, type ReachParams } from '../src/world/reach';
+import { buildLedges, reachesGoal, type ReachParams } from '../src/world/reach';
 import { mergeLines } from '../src/world/scanner';
 import { parseLineHeight, penguinHeight } from '../src/world/sizing';
 
@@ -14,12 +14,9 @@ const P: ReachParams = {
 };
 const plat = (x: number, y: number, w = 400) => ({ x, y, w, h: 10 });
 
-/** True if, from every platform, repeatedly going to a higher reachable one ends at the target. */
+/** True if the goal can be reached from every platform (same graph model as the game). */
 function allClimbable(platforms: { x: number; y: number; w: number; h: number }[], targetTop: number): boolean {
-  return platforms.every((from) => {
-    if (from.y <= targetTop + 1) return true;
-    return platforms.some((q) => q !== from && q.y < from.y - 2 && q.y >= from.y - P.maxUp && hGap(from, q) <= P.maxSide);
-  });
+  return reachesGoal(platforms, targetTop, P).size === platforms.length;
 }
 
 describe('buildLedges', () => {
@@ -63,6 +60,22 @@ describe('buildLedges', () => {
     const ps = [plat(100, 0), plat(100, 400)];
     const ladder = { x: 100, y: 0, w: 40, h: 400 };
     expect(buildLedges(ps, 0, P, [ladder])).toEqual([]);
+  });
+
+  it('needs no ledge where a block side can be wall-jumped', () => {
+    const ps = [plat(100, 0), plat(100, 400)];
+    const wallSide = { x: 98, y: 0, w: 4, h: 400 };
+    expect(buildLedges(ps, 0, P, [wallSide])).toEqual([]);
+  });
+
+  it('lets a row of stuck platforms share one chain (moves across count)', () => {
+    // Three cards side by side, 40 px apart, 300 px below the goal: one chain
+    // of 3 ledges (steps of 90 px) for all of them, not 3 chains.
+    const goal = plat(0, 0, 1000);
+    const cards = [plat(0, 300, 300), plat(340, 300, 300), plat(680, 300, 300)];
+    const ledges = buildLedges([goal, ...cards], 0, P);
+    expect(ledges).toHaveLength(3);
+    expect(allClimbable([goal, ...cards, ...ledges], 0)).toBe(true);
   });
 
   it('ignores platforms above the target', () => {

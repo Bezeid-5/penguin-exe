@@ -1,4 +1,4 @@
-import { FISH_COUNT, jumpVelocity, PHYS, REACH_SAFETY, REACH_SIDE } from '../config';
+import { FISH_COUNT, flapVelocity, jumpVelocity, PHYS, reachUp, REACH_SIDE, WALL_MIN_HEIGHT } from '../config';
 import type { Input } from '../core/input';
 import { PenguinSprite, type Anim } from '../entities/penguin';
 import { overlaps, type Rect } from '../geom';
@@ -19,6 +19,18 @@ import { scanPage, type Ladder, type Portal, type ScanResult } from '../world/sc
 
 /** A ladder's climbable column (document px). */
 type LadderZone = Ladder;
+
+/**
+ * Side of a block (card, image, button...) the penguin can cling to and jump
+ * off. `out`: the side the penguin is on (-1: left of the edge, 1: right).
+ */
+interface Wall {
+  x: number;
+  top: number;
+  bottom: number;
+  out: 1 | -1;
+  key: number;
+}
 
 /** A same-page link and where it leads (top-left of the penguin's sprite). */
 interface PortalGate extends Portal {
@@ -55,6 +67,19 @@ export class Game {
   private ladders: LadderZone[] = [];
   private climbing: LadderZone | null = null;
   private portals: PortalGate[] = [];
+  private walls: Wall[] = [];
+  /** Wall touched this step, and grace time to jump off it after letting go. */
+  private lastWall: Wall | null = null;
+  private wallCoyote = 0;
+  private clinging = false;
+  /** Wing flaps left in this jump (1 per jump, refilled on landing or a wall jump). */
+  private flaps = 1;
+  private flapTimer = 0;
+  /** Height (px) of the page's fixed/sticky bars at the top of the viewport. */
+  private topInset = 0;
+  private insetFrames = 0;
+  /** World layer drawn above the page's fixed header (penguin or flag under it). */
+  private raised = false;
   private atPortal: PortalGate | null = null;
   private portalCooldown = 0;
   /** Every platform id: ignored while climbing. */
@@ -138,6 +163,7 @@ export class Game {
   reset(intro = false): void {
     this.freeze.reset();
     this.pecks.clear();
+    this.fish.setObstacles(this.scan.colliders.filter((c) => c.key >= 0));
     this.fish.place(this.scan.textNodes, FISH_COUNT, this.goalElement(), this.H);
     this.freeze.render(this.colliders);
     this.seconds = 0;
@@ -218,6 +244,10 @@ export class Game {
     this.climbing = null;
     this.atPortal = null;
     this.portalHint.hidden = true;
+    this.lastWall = null;
+    this.wallCoyote = 0;
+    this.clinging = false;
+    this.flaps = 1;
     this.coyote = 0;
     this.jumpBuffer = 0;
     this.facing = 1;
@@ -243,15 +273,17 @@ export class Game {
     // Ladder = the list's marker column, at least 0.9 H wide.
     this.ladders = scan.ladders.map((l) => ({ ...l, w: Math.min(l.w, Math.max(l.padLeft, this.H * 0.9)) }));
     this.climbing = null;
+    this.walls = this.buildWalls(scan);
+    const wallColumns: Rect[] = this.walls.map((w) => ({ x: w.x - 2, y: w.top, w: 4, h: w.bottom - w.top }));
     const ledges = buildLedges(tops, goalTop, {
-      maxUp: PHYS.jumpHeight * this.H * REACH_SAFETY,
+      maxUp: reachUp(this.H),
       maxSide: REACH_SIDE * this.H,
       ledgeWidth: Math.round(this.H * 2.2),
       ledgeHeight: Math.max(6, Math.round(this.H * 0.22)),
       targetX: goalLine ? goalLine.x + goalLine.w / 2 : scan.pageWidth / 2,
       pageWidth: scan.pageWidth,
       avoid: [...scan.colliders.filter((c) => c.key >= 0), ...scan.ignored],
-    }, this.ladders);
+    }, [...this.ladders, ...wallColumns]);
 
     let id = scan.colliders.length;
     this.colliders = [
@@ -267,6 +299,7 @@ export class Game {
     this.drawLadders();
     this.freeze.setEligible(this.colliders, [...this.ladders.map((l) => l.key), ...this.portals.map((p) => p.key)]);
     this.freeze.render(this.colliders);
+    this.fish.setObstacles(scan.colliders.filter((c) => c.key >= 0));
     this.fish.layout(scan.textNodes, this.goalElement(), this.H);
     this.pecks.setAllowed(scan.textNodes);
     this.pecks.layout();
@@ -442,6 +475,7 @@ export class Game {
     else this.stepWalk(dt, dir);
     this.stepPortals(dt);
     this.peckTimer = Math.max(0, this.peckTimer - dt);
+    this.flapTimer = Math.max(0, this.flapTimer - dt);
     if (input.wasPressed('peck') && !this.climbing) this.peck();
 
     // Fish.
@@ -490,16 +524,32 @@ export class Game {
       b.vx = Math.sign(b.vx) * Math.max(0, Math.abs(b.vx) - decel * dt);
     }
 
-    // Jump: buffer + coyote time.
+    // Walls: holding toward the side of a block while in the air clings to it.
+    const touch = this.ground ? null : this.wallTouch(dir);
+    this.clinging = touch !== null && b.vy >= 0;
+    if (touch) {
+      this.lastWall = touch;
+      this.wallCoyote = PHYS.coyoteTime;
+    } else {
+      this.wallCoyote = Math.max(0, this.wallCoyote - dt);
+    }
+
+    // Jump: buffer + coyote time. In the air: wall jump, else one wing flap.
     const jumpHeld = input.isDown('jump') || input.isDown('up');
-    if (input.wasPressed('jump') || input.wasPressed('up')) this.jumpBuffer = PHYS.jumpBuffer;
+    const pressed = input.wasPressed('jump') || input.wasPressed('up');
+    if (pressed) this.jumpBuffer = PHYS.jumpBuffer;
     else this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     this.coyote = this.ground ? PHYS.coyoteTime : Math.max(0, this.coyote - dt);
+    if (this.ground) this.flaps = 1;
     if (this.jumpBuffer > 0 && this.coyote > 0) {
       b.vy = -jumpVelocity(H);
       this.jumpBuffer = 0;
       this.coyote = 0;
       this.ground = null;
+    } else if (pressed && !this.ground) {
+      if (this.wallCoyote > 0 && this.lastWall) this.wallJump(this.lastWall);
+      else if (this.flaps > 0) this.flap();
+      this.jumpBuffer = 0;
     }
 
     // Drop through a one-way platform.
@@ -515,17 +565,99 @@ export class Game {
 
     // Gravity; stronger while rising with the key released (short hop).
     const g = PHYS.gravity * H * (b.vy < 0 && !jumpHeld ? PHYS.jumpCutGravity : 1);
-    b.vy = Math.min(b.vy + g * dt, PHYS.maxFall * H);
+    b.vy = Math.min(b.vy + g * dt, (this.clinging ? PHYS.wallSlide : PHYS.maxFall) * H);
 
     const fallSpeed = b.vy;
     const wasAir = !this.ground;
+    const prevX = b.x;
     const res = moveBody(b, dt, this.colliders, this.dropIgnore);
     this.ground = res.ground;
+    if (!this.ground) this.catchWall(prevX, dir);
     if (wasAir && this.ground && fallSpeed > H * 12) this.fx.burst(b.x + b.w / 2, b.y + b.h, 'snow');
 
     if (this.ground && this.freeze.freeze(this.ground.key)) {
       this.freeze.render(this.colliders);
     }
+  }
+
+  // ---------------------------------------------------------------- walls, flap
+
+  /**
+   * Sides of blocks (cards, boxes with a background, images, controls) at
+   * least 1.5 H tall, with room for the penguin outside them.
+   */
+  private buildWalls(scan: ScanResult): Wall[] {
+    const H = this.H;
+    const room = H * PHYS.aspect;
+    const walls: Wall[] = [];
+    for (const k of scan.blocks) {
+      if (k.h < H * WALL_MIN_HEIGHT || k.w < H) continue;
+      const top = k.y;
+      const bottom = Math.min(k.y + k.h, scan.floorY);
+      if (k.x - room >= 0) walls.push({ x: k.x, top, bottom, out: -1, key: k.key });
+      if (k.x + k.w + room <= scan.pageWidth) walls.push({ x: k.x + k.w, top, bottom, out: 1, key: k.key });
+    }
+    return walls;
+  }
+
+  /** The wall the penguin is pressed against: in the air, holding toward it, from outside. */
+  private wallTouch(dir: number): Wall | null {
+    if (dir === 0) return null;
+    const b = this.body;
+    const tol = 3;
+    const cy = b.y + b.h / 2;
+    for (const w of this.walls) {
+      if (dir !== -w.out || cy < w.top - this.H * 0.3 || cy > w.bottom) continue;
+      const edge = w.out < 0 ? b.x + b.w : b.x;
+      const centreOutside = w.out < 0 ? b.x + b.w / 2 < w.x : b.x + b.w / 2 > w.x;
+      if (centreOutside && Math.abs(edge - w.x) <= tol) return w;
+    }
+    return null;
+  }
+
+  /**
+   * Blocks with only a top edge (cards, images) do not stop the penguin
+   * sideways. Holding toward one in the air stops it at the side, so it can
+   * cling there instead of passing through.
+   */
+  private catchWall(prevX: number, dir: number): void {
+    if (dir === 0) return;
+    const b = this.body;
+    const cy = b.y + b.h / 2;
+    for (const w of this.walls) {
+      if (dir !== -w.out || cy < w.top - this.H * 0.3 || cy > w.bottom) continue;
+      if (w.out < 0 && prevX + b.w <= w.x + 0.5 && b.x + b.w > w.x) {
+        b.x = w.x - b.w;
+        b.vx = 0;
+        return;
+      }
+      if (w.out > 0 && prevX >= w.x - 0.5 && b.x < w.x) {
+        b.x = w.x;
+        b.vx = 0;
+        return;
+      }
+    }
+  }
+
+  private wallJump(w: Wall): void {
+    const b = this.body;
+    b.vy = -jumpVelocity(this.H) * PHYS.wallJumpFactor;
+    b.vx = w.out * PHYS.wallKick * this.H;
+    this.facing = w.out;
+    this.flaps = 1;
+    this.wallCoyote = 0;
+    this.lastWall = null;
+    this.clinging = false;
+    this.fx.burst(w.x, b.y + b.h * 0.6, 'snow');
+    this.toasts.once('walljump', 'Saut mural : contre le bord d’un bloc, saute pour rebondir plus haut.', 'info', 3600);
+  }
+
+  private flap(): void {
+    const b = this.body;
+    b.vy = Math.min(b.vy, -flapVelocity(this.H));
+    this.flaps--;
+    this.flapTimer = 0.3;
+    this.fx.burst(b.x + b.w / 2, b.y + b.h, 'snow');
   }
 
   // ---------------------------------------------------------------- ladders
@@ -549,6 +681,8 @@ export class Game {
     if (!up && !down) return;
     this.climbing = l;
     this.ground = null;
+    this.flaps = 1;
+    this.clinging = false;
     this.jumpBuffer = 0; // ↑ climbs here, it does not jump
     this.dropIgnore.clear();
     this.body.vx = 0;
@@ -712,11 +846,19 @@ export class Game {
     const inset = this.H * PHYS.aspect * PHYS.hitboxInset;
     let anim: Anim = 'idle';
     if (this.climbing) anim = this.body.vy !== 0 || this.body.vx !== 0 ? 'climb' : 'hang';
+    else if (this.clinging) anim = 'cling';
+    else if (this.flapTimer > 0) anim = 'flap';
     else if (!this.ground) anim = this.body.vy < 0 ? 'jump' : 'fall';
     else if (this.peckTimer > 0) anim = 'peck';
     else if (Math.abs(this.body.vx) > this.H * 0.5) anim = 'walk';
     this.penguin.draw(x - inset, y, this.facing, anim);
+    if (this.insetFrames-- <= 0) {
+      this.insetFrames = 15;
+      this.topInset = measureTopInset();
+      this.compass.setTopInset(this.topInset);
+    }
     if (this.state === 'running') this.camera(false);
+    this.raiseOverHeader(y);
 
     this.hud.setCovering({ x: x - inset - window.scrollX, y: y - window.scrollY, w: this.H * PHYS.aspect, h: this.H });
     if (this.state !== 'running') {
@@ -735,19 +877,41 @@ export class Game {
     }
   }
 
+  /**
+   * When the penguin (or the planted flag) is under the page's fixed header
+   * and the page cannot scroll further up, the world layer is drawn above the
+   * header for that time, so they stay visible. Otherwise it stays below, so
+   * the game never covers the host app's navigation.
+   */
+  private raiseOverHeader(penguinY: number): void {
+    let top = penguinY;
+    if (this.state === 'won') {
+      const line = this.goalLines()[0];
+      if (line) top = Math.min(top, line.y - this.H * 1.3);
+    }
+    const under = this.topInset > 0 && top - window.scrollY < this.topInset;
+    if (under !== this.raised) {
+      this.raised = under;
+      this.layer.host.style.zIndex = under ? '2147482999' : '0';
+    }
+  }
+
   /** Scrolls the page so the penguin stays inside a band of the viewport. */
   private camera(snap: boolean): void {
-    const vh = window.innerHeight;
+    // The band starts under the page's fixed/sticky header.
+    const inset = this.topInset;
+    const vh = window.innerHeight - inset;
     const vw = window.innerWidth;
     const cx = this.body.x + this.body.w / 2;
     const cy = this.body.y + this.H / 2;
-    const maxTop = Math.max(0, this.scan.pageHeight - vh);
+    const maxTop = Math.max(0, this.scan.pageHeight - window.innerHeight);
     const maxLeft = Math.max(0, this.scan.pageWidth - vw);
 
     let top = window.scrollY;
-    if (snap) top = cy - vh * 0.45;
-    else if (cy - top < vh * 0.3) top = cy - vh * 0.3;
-    else if (cy - top > vh * 0.65) top = cy - vh * 0.65;
+    const rel = cy - inset; // penguin centre, measured from the header's bottom
+    if (snap) top = rel - vh * 0.45;
+    else if (rel - top < vh * 0.3) top = rel - vh * 0.3;
+    else if (rel - top > vh * 0.65) top = rel - vh * 0.65;
     top = Math.min(maxTop, Math.max(0, top));
 
     let left = window.scrollX;
@@ -773,7 +937,15 @@ export class Game {
     this.setState('won');
     this.updateFlag();
     // Show the planted flag: the camera stops following once the game is won.
+    this.topInset = measureTopInset();
     this.camera(true);
+    const line = this.goalLines()[0];
+    if (line) {
+      const flagTop = line.y - this.H * 1.3 - 8;
+      if (flagTop - window.scrollY < this.topInset) {
+        window.scrollTo({ top: Math.max(0, flagTop - this.topInset), behavior: 'instant' });
+      }
+    }
     const time = formatTime(this.seconds);
     const pct = this.freeze.percent;
     this.toasts.clear();
@@ -812,6 +984,31 @@ export class Game {
     host.fish = `${this.fish.collected}/${this.fish.total}`;
     host.takeover = String(this.freeze.percent);
   }
+}
+
+/**
+ * Bottom (viewport px) of the page's fixed or sticky bars at the top of the
+ * screen: headers, menus. Found by hit-testing a few points of the top edge,
+ * so it also sees bars outside `root`. The game's own layers are
+ * click-through and not hit.
+ */
+function measureTopInset(): number {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  let inset = 0;
+  const seen = new Set<Element>();
+  for (const fx of [0.1, 0.5, 0.9]) {
+    for (let el = document.elementFromPoint(vw * fx, 2); el && el !== document.body; el = el.parentElement) {
+      if (seen.has(el)) break;
+      seen.add(el);
+      const pos = getComputedStyle(el).position;
+      if (pos !== 'fixed' && pos !== 'sticky') continue;
+      const r = el.getBoundingClientRect();
+      if (r.top <= 2 && r.bottom > 0 && r.bottom < vh * 0.4) inset = Math.max(inset, r.bottom);
+      break;
+    }
+  }
+  return Math.round(inset);
 }
 
 /** Space kept free under the start point for the HUD dock (px). */
