@@ -13,13 +13,39 @@ import { parseLineHeight } from './sizing';
  *   elements with their descendants (amendment 3). The game's own layer is
  *   marked data-penguin="ignore".
  *
+ * - Lists (<ul>, <ol> with 2+ items, or [data-penguin="ladder"]) are ladders.
+ * - Same-page anchor links (<a href="#id">) whose target is in the level are
+ *   portals.
+ *
  * Every collider has a `key`: the index, in `elements`, of the page element it
  * belongs to (the block that holds a text line, the control, the box). The
- * freeze mechanic counts elements by key.
+ * freeze mechanic counts elements by key. `roles[key]` says what the element
+ * became in the game (used by the X-ray view).
  */
+export type Role = 'text' | 'box' | 'solid' | 'ladder' | 'portal';
+
+export interface Ladder extends Rect {
+  key: number;
+  /** Left padding of the list: the marker column, where the ladder is drawn. */
+  padLeft: number;
+  /** Top of each item (document px): the rungs. */
+  rungs: number[];
+}
+
+export interface Portal {
+  key: number;
+  /** The link's line boxes (document px). */
+  rects: Rect[];
+  hash: string;
+  target: Element;
+}
+
 export interface ScanResult {
   colliders: Collider[];
   elements: Element[];
+  roles: Role[];
+  ladders: Ladder[];
+  portals: Portal[];
   lineHeights: number[];
   textNodes: Text[];
   goalKey: number;
@@ -34,6 +60,8 @@ const SOLID_TAGS = new Set([
 const SKIP_TAGS = new Set(['script', 'style', 'noscript', 'template', 'head', 'link', 'meta']);
 const NO_BOX_TAGS = new Set(['html', 'body', 'main']);
 const MIN_BOX_WIDTH = 24;
+/** Priority when an element plays several roles. */
+const ROLE_RANK: Record<Role, number> = { text: 0, box: 1, portal: 2, ladder: 3, solid: 4 };
 const BOX_PLATFORM_HEIGHT = 12;
 
 interface LineRect extends Rect {
@@ -66,6 +94,15 @@ export function scanPage(root: Element): ScanResult {
     return k;
   };
 
+  const roles: Role[] = [];
+  const setRole = (key: number, role: Role): void => {
+    const cur = roles[key];
+    if (cur === undefined || ROLE_RANK[role] > ROLE_RANK[cur]) roles[key] = role;
+  };
+  const ladders: Ladder[] = [];
+  const portals: Portal[] = [];
+  const rejected = new Set<Element>();
+
   const colliders: Collider[] = [];
   let nextId = 0;
   const addCollider = (r: DOMRect, kind: Collider['kind'], key: number, h = r.height): void => {
@@ -86,9 +123,13 @@ export function scanPage(root: Element): ScanResult {
       const el = node as Element;
       if (SKIP_TAGS.has(el.localName)) return NodeFilter.FILTER_REJECT;
       // Also skips the game's own hosts, which carry data-penguin="ignore".
-      if (el.getAttribute('data-penguin') === 'ignore') return NodeFilter.FILTER_REJECT;
+      if (el.getAttribute('data-penguin') === 'ignore') {
+        rejected.add(el);
+        return NodeFilter.FILTER_REJECT;
+      }
       const s = style(el);
       if (s.display === 'none' || s.position === 'fixed' || s.position === 'sticky') {
+        rejected.add(el);
         return NodeFilter.FILTER_REJECT;
       }
       if (SOLID_TAGS.has(el.localName) || el.getAttribute('data-penguin') === 'solid') solidEls.add(el);
@@ -103,10 +144,12 @@ export function scanPage(root: Element): ScanResult {
       if (!parent || style(parent).visibility !== 'visible') continue;
       const block = blockOf(parent, root, style);
       const blockRect = block.getBoundingClientRect();
-      // Visually hidden text (e.g. .sr-only) must not become invisible platforms.
-      if (blockRect.width <= 1 || blockRect.height <= 1) continue;
+      // Visually hidden text (e.g. .sr-only, a closed <details>) must not
+      // become invisible platforms.
+      if (blockRect.width <= 1 || blockRect.height <= 1 || !isRendered(parent)) continue;
       range.selectNodeContents(text);
       const key = keyOf(block);
+      setRole(key, 'text');
       let found = false;
       for (const r of range.getClientRects()) {
         if (r.width < 2 || r.height < 4) continue;
@@ -119,21 +162,47 @@ export function scanPage(root: Element): ScanResult {
 
     const el = node as Element;
     const s = style(el);
-    if (s.visibility !== 'visible') continue;
+    if (s.visibility !== 'visible' || !isRendered(el)) continue;
 
     if (solidEls.has(el)) {
       const r = el.getBoundingClientRect();
-      if (r.width >= 4 && r.height >= 4) addCollider(r, 'solid', keyOf(el));
+      if (r.width >= 4 && r.height >= 4) {
+        const key = keyOf(el);
+        addCollider(r, 'solid', key);
+        setRole(key, 'solid');
+      }
       continue;
     }
 
     if (!NO_BOX_TAGS.has(el.localName) && !s.display.startsWith('inline') && hasVisibleBox(s)) {
       const r = el.getBoundingClientRect();
       if (r.width >= MIN_BOX_WIDTH && r.height >= 6) {
-        addCollider(r, 'platform', keyOf(el), Math.min(r.height, BOX_PLATFORM_HEIGHT));
+        const key = keyOf(el);
+        addCollider(r, 'platform', key, Math.min(r.height, BOX_PLATFORM_HEIGHT));
+        setRole(key, 'box');
+      }
+    }
+
+    const ladder = readLadder(el, s, sx, sy);
+    if (ladder) {
+      const key = keyOf(el);
+      ladders.push({ ...ladder, key });
+      setRole(key, 'ladder');
+    }
+
+    if (el.localName === 'a') {
+      const portal = readPortal(el as HTMLAnchorElement, root, sx, sy);
+      if (portal) {
+        const key = keyOf(el);
+        portals.push({ ...portal, key });
+        setRole(key, 'portal');
       }
     }
   }
+  // Portals into a skipped part of the page (sticky header, hidden, ignored) lead nowhere.
+  const live = portals.filter((p) => ![...rejected].some((r) => r.contains(p.target)));
+  portals.length = 0;
+  portals.push(...live);
   range.detach();
 
   for (const line of mergeLines(lines)) {
@@ -159,12 +228,66 @@ export function scanPage(root: Element): ScanResult {
   return {
     colliders,
     elements,
+    roles,
+    ladders,
+    portals,
     lineHeights,
     textNodes,
     goalKey: findGoalKey(root, keyIndex, colliders),
     pageWidth,
     pageHeight,
   };
+}
+
+/**
+ * False for content the browser does not render although it has boxes: inside
+ * a closed <details>, under content-visibility: hidden. Browsers without
+ * checkVisibility() keep the older checks only.
+ */
+function isRendered(el: Element): boolean {
+  return typeof el.checkVisibility === 'function' ? el.checkVisibility({ contentVisibilityAuto: false }) : true;
+}
+
+/** A list with 2+ visible items, or [data-penguin="ladder"], as a ladder. */
+function readLadder(el: Element, s: CSSStyleDeclaration, sx: number, sy: number): Omit<Ladder, 'key'> | null {
+  const marked = el.getAttribute('data-penguin') === 'ladder';
+  if (!marked && el.localName !== 'ul' && el.localName !== 'ol') return null;
+  const r = el.getBoundingClientRect();
+  if (r.width < 8 || r.height < 8) return null;
+  const items = marked ? [...el.children] : [...el.children].filter((c) => c.localName === 'li');
+  const rungs = items
+    .map((c) => c.getBoundingClientRect())
+    .filter((cr) => cr.height > 0)
+    .map((cr) => cr.top + sy);
+  if (!marked && rungs.length < 2) return null;
+  return {
+    x: r.left + sx,
+    y: r.top + sy,
+    w: r.width,
+    h: r.height,
+    padLeft: parseFloat(s.paddingLeft) || 0,
+    rungs,
+  };
+}
+
+/** <a href="#id"> whose target exists, is visible and is inside the level. */
+function readPortal(a: HTMLAnchorElement, root: Element, sx: number, sy: number): Omit<Portal, 'key'> | null {
+  const href = a.getAttribute('href') ?? '';
+  if (!href.startsWith('#') || href.length < 2) return null;
+  let id: string;
+  try {
+    id = decodeURIComponent(href.slice(1));
+  } catch {
+    return null;
+  }
+  const target = document.getElementById(id);
+  if (!target || target === a || target.contains(a) || !root.contains(target)) return null;
+  const tr = target.getBoundingClientRect();
+  if (tr.width === 0 && tr.height === 0) return null;
+  const rects = [...a.getClientRects()]
+    .filter((r) => r.width >= 2 && r.height >= 4)
+    .map((r) => ({ x: r.left + sx, y: r.top + sy, w: r.width, h: r.height }));
+  return rects.length ? { rects, hash: href, target } : null;
 }
 
 /** Nearest ancestor that is not a plain inline box: the element a text line belongs to. */

@@ -16,7 +16,8 @@
 import { GameLoop } from './core/loop';
 import { Input } from './core/input';
 import { Game, type GameState } from './game/game';
-import { Layer } from './ui/layer';
+import { Layer, UI_HOST_ID } from './ui/layer';
+import { isEditableTarget } from './core/input';
 
 export type { GameState };
 
@@ -49,8 +50,18 @@ export function isPaused(): boolean {
 export function start(options: StartOptions = {}): void {
   if (session) return;
 
+  // A focused button (e.g. the one that started the game) would be pressed
+  // again by Enter/Space: give the focus back to the page.
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active !== document.body && !isEditableTarget(active)) active.blur();
+
   const layer = new Layer();
-  const input = new Input();
+  // Keys on the game's own buttons (panels) stay native.
+  const input = new Input((t) => {
+    if (!(t instanceof Element) || t.localName !== 'button') return false;
+    const root = t.getRootNode();
+    return root instanceof ShadowRoot && root.host.id === UI_HOST_ID;
+  });
   const game = new Game(layer, input, {
     root: options.root ?? document.body,
     onQuit: () => queueMicrotask(stop),

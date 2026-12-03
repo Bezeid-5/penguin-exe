@@ -104,6 +104,23 @@ export class FishSchool {
     return n;
   }
 
+  /** Centre of the uncollected fish closest to (x, y), document px. */
+  nearest(x: number, y: number): { x: number; y: number } | null {
+    let best: { x: number; y: number } | null = null;
+    let bestD = Infinity;
+    for (const f of this.fish) {
+      if (f.collected || !f.rect) continue;
+      const cx = f.rect.x + f.rect.w / 2;
+      const cy = f.rect.y + f.rect.h / 2;
+      const d = (cx - x) ** 2 + (cy - y) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = { x: cx, y: cy };
+      }
+    }
+    return best;
+  }
+
   clear(): void {
     for (const f of this.fish) f.el.remove();
     this.fish = [];

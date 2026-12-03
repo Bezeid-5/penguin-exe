@@ -19,7 +19,9 @@ export type Action =
   | 'act'
   | 'xray'
   | 'pause'
-  | 'restart';
+  | 'restart'
+  | 'confirm'
+  | 'help';
 
 export const KEYMAP: Readonly<Record<string, Action>> = {
   ArrowLeft: 'left',
@@ -35,6 +37,9 @@ export const KEYMAP: Readonly<Record<string, Action>> = {
   KeyX: 'xray',
   Escape: 'pause',
   KeyR: 'restart',
+  Enter: 'confirm',
+  NumpadEnter: 'confirm',
+  KeyH: 'help',
 };
 
 interface MaybeEditable {
@@ -61,6 +66,12 @@ export class Input {
   private readonly down = new Set<Action>();
   private readonly pressed = new Set<Action>();
   private enabled = false;
+
+  /**
+   * @param ignore Targets whose keys stay native, e.g. the game's own panel
+   *   buttons, so Tab + Enter/Space work on them as on any button.
+   */
+  constructor(private readonly ignore: (target: EventTarget | null) => boolean = () => false) {}
 
   attach(): void {
     if (this.enabled) return;
@@ -96,7 +107,8 @@ export class Input {
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     const action = KEYMAP[event.code];
     if (!action || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (isEditableTarget(deepTarget(event))) return;
+    const target = deepTarget(event);
+    if (isEditableTarget(target) || this.ignore(target)) return;
     event.preventDefault();
     if (!event.repeat && !this.down.has(action)) this.pressed.add(action);
     this.down.add(action);
@@ -104,7 +116,11 @@ export class Input {
 
   private readonly onKeyUp = (event: KeyboardEvent): void => {
     const action = KEYMAP[event.code];
-    if (action) this.down.delete(action);
+    if (!action) return;
+    this.down.delete(action);
+    // Some browsers activate a focused button on Space *release*.
+    const target = deepTarget(event);
+    if (!isEditableTarget(target) && !this.ignore(target)) event.preventDefault();
   };
 
   private readonly clear = (): void => {

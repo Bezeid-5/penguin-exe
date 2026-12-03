@@ -62,7 +62,8 @@ exactly as before.
 
 - On-screen text is in French. Code and docs are in English.
 - Controls: `←/→` or `A/D` move, `Espace`/`↑`/`W` jump (hold for higher),
-  `↓`/`S` drop through a line, `Échap` pause/resume, `R` restart,
+  `↓`/`S` drop through a line, `↑`/`↓` climb a ladder (`Espace` jumps off),
+  `E` take a portal, `X` X-ray, `Échap` pause/resume, `R` restart,
   `P` start/stop (demo page).
 - The HUD sits bottom-left and lets clicks through (`pointer-events: none`):
   a browser check showed that a top-right HUD covered the host's header button.
@@ -70,12 +71,21 @@ exactly as before.
 - Two layer hosts (found in a browser check: ice was drawn over the sticky
   header). The world host has `z-index: 0`: above page content, under the
   host's own sticky/fixed UI. The HUD/overlay host has the maximum z-index.
-- **Ice ledges** (`src/world/reach.ts`): every platform below the goal must
-  have a higher platform within 80 % of the jump height and 2.5 H sideways.
-  Where there is none (tall image, big margin), the game draws an ice ledge.
-  Measured in the browser: H = 41 px, full jump 140 px, ledges assume 118 px.
-- When the page width changes (the text reflows), the penguin respawns above
-  the goal; fish and score are kept.
+- **The climb:** the penguin starts above the lowest element of the page
+  (footer, last block) and must climb up to the goal.
+- **Ice ledges** (`src/world/reach.ts`) are a last-resort fallback: every
+  platform below the goal must have a higher platform within 80 % of the jump
+  height and 2.5 H sideways, or a ladder. Where there is none (tall image, big
+  margin), the fewest ledges needed are drawn between the stuck platform and
+  the nearest higher one. Their count is logged in the console
+  (`[penguin-exe] N ice ledge(s) added…`) and set on the layer host
+  (`data-ledges`). The demo page is laid out to need none (checked at 1280,
+  768 and 390 px wide). Measured: H = 41 px, full jump 140 px, ledges assume
+  118 px.
+- Text hidden by the browser but still laid out (closed `<details>`,
+  `content-visibility: hidden`) is skipped with `checkVisibility()`.
+- When the page width changes (the text reflows), the penguin goes back to the
+  start point; fish and score are kept.
 - On the dev server only, `window.__penguinExe` exposes the running session
   for browser checks. It is removed from production builds.
 - Every phase ends with `npm run check` (typecheck + unit tests), both
@@ -98,7 +108,50 @@ exactly as before.
   takeover, `R` to replay.
 - Camera: the page scrolls to keep the penguin in a band of the viewport.
 - Layout changes (resize, DOM changes, fonts) trigger a debounced rescan.
-- Supported `data-penguin` values: `ignore`, `solid`, `goal`.
+- Supported `data-penguin` values: `ignore`, `solid`, `goal` (Phase 4 adds
+  `ladder`).
+
+## Phase 4 (core mechanics): implemented so far
+
+- **X-ray (`X`)**: outlines every element that plays a part, with its tag and
+  role (`<p> plateforme`, `<button> bloc`, `<ul> échelle`,
+  `<a> portail → #id`, `<h1> objectif`, `<p> départ`, ice ledges), and draws
+  the actual collision shapes. Works while playing and while paused.
+- **Ladders**: `<ul>`/`<ol>` with 2+ items, or `[data-penguin="ladder"]`.
+  The ladder is the list's marker column (its `padding-left`, at least
+  0.9 H wide); each item is a rung. `↑` grabs it (also mid-air), `↑`/`↓`
+  climb, `←/→` shuffle, `Espace` jumps off. While climbing, text lines do not
+  block. A climbed list counts as frozen. Ladders also count as a way up for
+  the ice-ledge check.
+- **Portals**: `<a href="#id">` whose target is visible and inside the level
+  (not in a sticky/fixed/ignored part). Standing on the link shows
+  "E : portail → #id"; `E` teleports the penguin above the highest platform
+  inside the target. The link is never clicked. A used portal counts as frozen.
+- _After approval:_ typed bridges, peck, switches.
+
+## Game UI (redesign before Phase 4 commit)
+
+- **Look: stickers on the page.** Everything the game adds is flat, with a
+  thick ink outline (`#14213d`) and a hard offset shadow, so it reads as a
+  layer on top of any site, light or dark. Accent: mint (`#6ee7b7`, the
+  penguin's scarf); fish orange, ice blue, portal violet.
+- **Font:** Bricolage Grotesque (SIL OFL 1.1), bundled by the demo through
+  `@fontsource-variable/bricolage-grotesque`, never loaded from a CDN. The
+  library build does not ship it: on a host page without it, the game UI uses
+  the system font.
+- **Start screen** with the 3 steps of the goal and the controls; `Entrée`
+  plays. **Pause** (`Échap`) and **help** (`H`) panels; **win** panel with
+  time, fish and frozen share. Panel buttons work with mouse and Tab + Entrée.
+- **HUD dock** (bottom centre, click-through): one icon per fish, the current
+  objective, frozen-page bar, time. It fades when the penguin is behind it.
+- **Toasts** above the dock for events and first-time tips (ladder, portal).
+- **Compass:** an arrow at the screen edge toward the nearest fish, then the
+  flag, when off screen.
+- Particles: snow on hard landings, sparkles on fish, a ring on portals; off
+  with reduced motion.
+- **Fix:** starting with the page's button focused, `Entrée` pressed it again
+  and quit the game. The engine now takes focus off that button on start.
+- The start point keeps 96 px free under it for the dock.
 
 ## Architecture
 
@@ -109,7 +162,10 @@ exactly as before.
 - `src/world/`: `scanner.ts` (DOM to colliders), `reach.ts` (ice ledges),
   `sizing.ts` (penguin size), `watcher.ts` (layout changes).
 - `src/physics/collide.ts`: collision resolution (pure, unit-tested).
-- `src/mechanics/`: `fish.ts`, `freeze.ts`.
+- `src/ui/`: `layer.ts`, `hud.ts`, `panels.ts`, `toasts.ts`, `compass.ts`,
+  `fx.ts`, `sprites.ts`, `layer.css`.
+- `src/mechanics/`: `fish.ts`, `freeze.ts`, `xray.ts`. Ladders and portals
+  live in `game.ts` (they need the penguin's physics state).
 - `src/entities/penguin.ts`, `src/ui/` (layer, HUD, sprites, styles).
 
 Two builds: the demo site (`npm run build` → `dist/`) and the drop-in engine
@@ -122,5 +178,5 @@ Two builds: the demo site (`npm run build` → `dist/`) and the drop-in engine
 <button onclick="PenguinExe.toggle()">🐧</button>
 ```
 
-Optional markup for the host team: `data-penguin="ignore | solid | goal"`.
-_Planned:_ `ladder`, `hazard`.
+Optional markup for the host team:
+`data-penguin="ignore | solid | goal | ladder"`. _Planned:_ `hazard`.

@@ -1,7 +1,7 @@
 import { PHYS } from '../config';
 import { PENGUIN_SVG } from '../ui/sprites';
 
-export type Anim = 'idle' | 'walk' | 'jump' | 'fall';
+export type Anim = 'idle' | 'walk' | 'jump' | 'fall' | 'climb' | 'hang';
 
 /** The penguin's sprite in the game layer. Physics lives in the Game. */
 export class PenguinSprite {

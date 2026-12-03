@@ -28,6 +28,8 @@ export class Layer {
   readonly world: HTMLElement;
   readonly hud: HTMLElement;
   readonly overlay: HTMLElement;
+  readonly toasts: HTMLElement;
+  readonly compass: HTMLElement;
   readonly announcer: HTMLElement;
 
   constructor(parent: HTMLElement = document.body) {
@@ -41,12 +43,14 @@ export class Layer {
     this.hud = div('hud');
     this.overlay = div('overlay');
     this.overlay.hidden = true;
+    this.toasts = div('toasts');
+    this.compass = div('compass-layer');
     this.announcer = div('sr-only');
     this.announcer.setAttribute('role', 'status');
     this.announcer.setAttribute('aria-live', 'polite');
 
     attach(this.host, this.world);
-    attach(this.uiHost, this.hud, this.overlay, this.announcer);
+    attach(this.uiHost, this.compass, this.toasts, this.hud, this.overlay, this.announcer);
     parent.append(this.host, this.uiHost);
   }
 

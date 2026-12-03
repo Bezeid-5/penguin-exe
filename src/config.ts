@@ -23,6 +23,8 @@ export const PHYS = {
   coyoteTime: 0.1,
   jumpBuffer: 0.12,
   dropThroughTime: 0.25,
+  climbSpeed: 4, // H/s
+  climbSideSpeed: 2.5, // H/s
 } as const;
 
 /** Share of the full jump height used when checking that platforms can be reached. */

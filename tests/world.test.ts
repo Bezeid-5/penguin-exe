@@ -50,6 +50,21 @@ describe('buildLedges', () => {
     }
   });
 
+  it('uses as few ledges as the gap needs, between the two platforms', () => {
+    // 180 px gap, reach 100: one ledge in the middle, next to the upper platform.
+    const tall = [plat(500, 0, 100), plat(0, 180, 1000)];
+    const l2 = buildLedges(tall, 0, P);
+    expect(l2).toHaveLength(1);
+    expect(l2[0]!.y).toBe(90);
+    expect(hGap(l2[0]!, tall[0]!)).toBeLessThanOrEqual(P.maxSide);
+  });
+
+  it('needs no ledge where a ladder leads up', () => {
+    const ps = [plat(100, 0), plat(100, 400)];
+    const ladder = { x: 100, y: 0, w: 40, h: 400 };
+    expect(buildLedges(ps, 0, P, [ladder])).toEqual([]);
+  });
+
   it('ignores platforms above the target', () => {
     expect(buildLedges([plat(0, -500), plat(0, 0)], 0, P)).toEqual([]);
   });

@@ -1,12 +1,43 @@
-/* Styles inside the game's shadow root. They cannot affect the host page. */
+/*
+ * Styles inside the game's shadow roots. They cannot affect the host page.
+ *
+ * Look: "stickers on the page". Everything the game adds is a flat shape with
+ * a thick ink outline and a hard offset shadow, so it reads as a layer stuck
+ * on top of any website, light or dark, without copying the site's own style.
+ */
 
 :host {
   all: initial;
-  --pxe-ice: #bfe9ff;
-  --pxe-ink: #0b1d2e;
-  --pxe-panel: rgb(11 29 46 / 0.88);
-  --pxe-accent: #ffb703;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ink: #14213d;
+  --snow: #ffffff;
+  --frost: #d6f1ff;
+  --glacier: #7cc8f2;
+  --mint: #6ee7b7;
+  --mint-deep: #10b981;
+  --fish: #ff9f1c;
+  --portal: #a78bfa;
+  --shadow: 0 4px 0 var(--ink);
+  font-family: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', ui-rounded, system-ui, 'Segoe UI', sans-serif;
+  color: var(--ink);
+}
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.7em;
+  height: 1.7em;
+  padding: 0 0.4em;
+  box-sizing: border-box;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: var(--snow);
+  box-shadow: 0 2px 0 var(--ink);
+  font-weight: 700;
+  font-size: 0.78em;
+  line-height: 1;
+  font-family: inherit;
+  color: var(--ink);
+  white-space: nowrap;
 }
 
 .world {
@@ -18,55 +49,448 @@
   overflow: visible;
 }
 
-/* Bottom-left and click-through: headers and their buttons usually sit at the
-   top of a page, and the HUD must never block the host app's UI. */
+/* ================================================================ HUD dock */
+
+/* Bottom centre and click-through: the host app's headers and menus are
+   usually at the top, and the HUD must never block them. */
 .hud {
   position: fixed;
-  bottom: 12px;
-  left: 12px;
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  padding: 8px 14px;
-  border-radius: 10px;
-  background: var(--pxe-panel);
-  color: var(--pxe-ice);
-  font-size: 14px;
-  line-height: 1.3;
+  left: 50%;
+  bottom: 14px;
+  translate: -50% 0;
   pointer-events: none;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
 }
 
-.hud:empty {
-  display: none;
-}
-
-.hud strong {
-  color: var(--pxe-accent);
-}
-
-.hud > span {
+.dock {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 10px 8px 14px;
+  border: 2.5px solid var(--ink);
+  border-radius: 16px;
+  background: var(--snow);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
   white-space: nowrap;
+  transition: opacity 0.2s;
 }
 
-.hud .hint {
-  color: rgb(191 233 255 / 0.75);
-  font-size: 12px;
+/* The penguin is behind the dock: let it show through. */
+.dock.faded {
+  opacity: 0.25;
 }
 
-@media (max-width: 600px) {
-  .hud .hint {
+.fish-row {
+  display: flex;
+  gap: 2px;
+}
+
+.fish-icon {
+  width: 22px;
+  height: 15px;
+  opacity: 0.22;
+  filter: grayscale(1);
+  transition: opacity 0.25s, filter 0.25s, scale 0.25s;
+}
+
+.fish-icon.got {
+  opacity: 1;
+  filter: none;
+  scale: 1.08;
+}
+
+.fish-icon svg,
+.step-icon svg,
+.compass svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.objective {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--snow);
+  font-weight: 700;
+}
+
+:host([data-state='won']) .objective {
+  background: var(--mint);
+  color: var(--ink);
+}
+
+.frost {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.frost-icon {
+  color: var(--glacier);
+  font-size: 16px;
+}
+
+.frost-bar {
+  position: relative;
+  width: 64px;
+  height: 10px;
+  overflow: hidden;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--snow);
+}
+
+.frost-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: var(--glacier);
+  transition: width 0.3s;
+}
+
+.frost-text,
+.time {
+  min-width: 3ch;
+  font-variant-numeric: tabular-nums;
+}
+
+.help-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 12px;
+  border-left: 2px solid var(--frost);
+  font-weight: 600;
+  color: #4a5878;
+}
+
+@media (max-width: 720px) {
+  .frost,
+  .help-chip {
     display: none;
+  }
+
+  .dock {
+    gap: 10px;
+    font-size: 13px;
+  }
+
+  .fish-icon {
+    width: 18px;
+    height: 12px;
   }
 }
 
-/* ---- World objects: all positioned with transform in document px. ---- */
+/* ================================================================ toasts */
+
+.toasts {
+  position: fixed;
+  left: 50%;
+  bottom: 78px;
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: min(92vw, 460px);
+  pointer-events: none;
+}
+
+.toast {
+  padding: 8px 14px;
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  background: var(--snow);
+  box-shadow: var(--shadow);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  animation: pxe-toast-in 0.22s ease-out;
+}
+
+.toast-good {
+  background: var(--mint);
+}
+
+.toast-portal {
+  background: #ede9fe;
+}
+
+.toast.leaving {
+  opacity: 0;
+  translate: 0 6px;
+  transition: opacity 0.3s, translate 0.3s;
+}
+
+@keyframes pxe-toast-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+
+/* ================================================================ compass */
+
+.compass {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.compass[hidden] {
+  display: none;
+}
+
+.compass-icon {
+  position: absolute;
+  left: -19px;
+  top: -19px;
+  width: 38px;
+  height: 38px;
+  padding: 7px;
+  box-sizing: border-box;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--snow);
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.compass[data-kind='flag'] .compass-icon {
+  background: var(--mint);
+}
+
+.compass-arrow {
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  transform-origin: 50% 50%;
+  translate: 0 0;
+}
+
+/* The arrow sits outside the circle, on the side of the target. */
+.compass-arrow svg {
+  translate: 26px 0;
+}
+
+/* ================================================================ panels */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(20 33 61 / 0.28);
+  pointer-events: none;
+}
+
+.overlay[hidden] {
+  display: none;
+}
+
+.panel {
+  pointer-events: auto;
+  box-sizing: border-box;
+  width: min(100%, 440px);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 24px 26px 22px;
+  border: 3px solid var(--ink);
+  border-radius: 22px;
+  background: var(--snow);
+  box-shadow: 0 7px 0 var(--ink);
+  font-size: 15px;
+  line-height: 1.45;
+  animation: pxe-panel-in 0.24s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+@keyframes pxe-panel-in {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+
+.panel h2 {
+  margin: 0 0 14px;
+  font-size: 30px;
+  font-weight: 800;
+  font-stretch: 85%;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+}
+
+.panel-win h2 {
+  font-size: 38px;
+}
+
+.panel .lead {
+  margin: -6px 0 14px;
+  color: #4a5878;
+}
+
+/* Rules: three steps, in order. */
+.steps {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+}
+
+.step-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 7px;
+  box-sizing: border-box;
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  background: var(--frost);
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 14px;
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #f1f8fd;
+  font-size: 13px;
+}
+
+.controls > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.controls dt {
+  display: flex;
+  gap: 3px;
+  flex: none;
+}
+
+.controls dd {
+  margin: 0;
+  line-height: 1.25;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0 0 18px;
+}
+
+.stats > div {
+  padding: 10px 8px;
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  background: var(--frost);
+  text-align: center;
+}
+
+.stats dt {
+  font-size: 12px;
+  font-weight: 600;
+  color: #4a5878;
+}
+
+.stats dd {
+  margin: 2px 0 0;
+  font-size: 24px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px 9px 16px;
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  background: var(--snow);
+  box-shadow: 0 3px 0 var(--ink);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.2;
+  font-family: inherit;
+  cursor: pointer;
+  transition: translate 0.08s, box-shadow 0.08s;
+}
+
+.btn-primary {
+  flex: 1;
+  justify-content: space-between;
+  background: var(--mint);
+  font-size: 17px;
+}
+
+.btn:hover {
+  translate: 0 -1px;
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.btn:active {
+  translate: 0 3px;
+  box-shadow: 0 0 0 var(--ink);
+}
+
+.btn:focus-visible {
+  outline: 3px solid var(--portal);
+  outline-offset: 3px;
+}
+
+@media (max-width: 480px) {
+  .controls {
+    grid-template-columns: 1fr;
+  }
+
+  .panel h2 {
+    font-size: 26px;
+  }
+}
+
+/* ================================================================ world */
 
 .world > div,
 .penguin,
 .fish,
 .ice,
 .ledge,
+.ladder,
+.portal,
+.portal-hint,
+.fx,
 .flag {
   position: absolute;
   top: 0;
@@ -88,34 +512,78 @@
 
 .penguin svg {
   transform-origin: 50% 100%;
-  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.25));
+  overflow: visible;
+}
+
+/* Ground shadow: shows where the penguin stands on busy text. */
+.penguin::after {
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: -3px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgb(20 33 61 / 0.18);
+}
+
+.penguin:not([data-anim='idle']):not([data-anim='walk'])::after {
+  display: none;
+}
+
+.penguin[data-anim='idle'] svg {
+  animation: pxe-breathe 1.6s ease-in-out infinite alternate;
 }
 
 .penguin[data-anim='walk'] svg {
-  animation: pxe-waddle 0.28s ease-in-out infinite alternate;
+  animation: pxe-waddle 0.26s ease-in-out infinite alternate;
 }
 
 .penguin[data-anim='jump'] svg {
-  transform: scale(0.92, 1.08);
+  transform: scale(0.9, 1.1);
 }
 
 .penguin[data-anim='fall'] svg {
-  transform: scale(1.04, 0.97);
+  transform: scale(1.05, 0.96);
+}
+
+.penguin[data-anim='climb'] svg {
+  animation: pxe-climb 0.22s steps(2) infinite;
+}
+
+.penguin[data-anim='hang'] svg {
+  transform: rotate(-3deg);
+}
+
+@keyframes pxe-breathe {
+  to {
+    transform: scale(1.02, 0.98);
+  }
 }
 
 @keyframes pxe-waddle {
   from {
-    transform: rotate(-7deg);
+    transform: rotate(-8deg) translateY(0);
   }
   to {
-    transform: rotate(7deg);
+    transform: rotate(8deg) translateY(-2px);
   }
 }
 
+@keyframes pxe-climb {
+  from {
+    transform: rotate(-5deg) translateY(0);
+  }
+  to {
+    transform: rotate(5deg) translateY(-2px);
+  }
+}
+
+/* Fish: small orange sticker above its word, bobbing. */
 .fish {
   width: var(--fish-w, 20px);
   height: var(--fish-h, 14px);
-  animation: pxe-bob 1.4s ease-in-out infinite alternate;
+  animation: pxe-bob 1.3s ease-in-out infinite alternate;
 }
 
 .fish.eaten {
@@ -125,49 +593,51 @@
 @keyframes pxe-bob {
   from {
     translate: 0 0;
+    rotate: -4deg;
   }
   to {
     translate: 0 -4px;
+    rotate: 4deg;
   }
 }
 
 @keyframes pxe-eaten {
   to {
-    translate: 0 -24px;
+    translate: 0 -26px;
     opacity: 0;
-    scale: 1.4;
+    scale: 1.5;
   }
 }
 
-/* Frost cap drawn on top of a frozen platform. */
+/* Frost cap on a frozen platform: a strip of ice with an ink edge. */
 .ice {
-  height: 6px;
-  margin-top: -4px;
+  height: 5px;
+  margin-top: -3px;
   border-radius: 3px;
-  background: linear-gradient(#ffffff, var(--pxe-ice));
-  box-shadow: 0 0 6px rgb(76 201 240 / 0.7);
-  opacity: 0.9;
+  background: var(--frost);
+  box-shadow: inset 0 -2px 0 var(--glacier);
 }
 
-/* A frozen solid (button, input, image) gets an icy glaze over its whole box. */
 .ice-solid {
   margin-top: 0;
-  border-radius: 6px;
-  background: rgb(191 233 255 / 0.35);
-  box-shadow: inset 0 0 0 2px rgb(191 233 255 / 0.9), 0 0 8px rgb(76 201 240 / 0.6);
+  border-radius: 8px;
+  background: rgb(214 241 255 / 0.35);
+  box-shadow: inset 0 0 0 2.5px var(--glacier);
 }
 
 /* Ice ledges added by the game where the page has no way up. */
 .ledge {
-  border-radius: 4px;
-  background: linear-gradient(#ffffff, #9bd8f5);
-  box-shadow: 0 2px 0 #6cb9e0, 0 0 8px rgb(76 201 240 / 0.5);
+  box-sizing: border-box;
+  border: 2.5px solid var(--ink);
+  border-radius: 6px;
+  background: var(--frost);
+  box-shadow: 0 3px 0 var(--ink);
 }
 
 .flag {
-  transform-origin: 10% 100%;
-  opacity: 0.35;
-  filter: grayscale(0.8);
+  transform-origin: 12% 100%;
+  opacity: 0.4;
+  filter: grayscale(1);
   transition: opacity 0.3s, filter 0.3s;
 }
 
@@ -179,8 +649,8 @@
 
 .flag[data-planted='true'] {
   opacity: 1;
-  filter: drop-shadow(0 0 8px var(--pxe-accent));
-  animation: none;
+  filter: none;
+  animation: pxe-plant 0.4s cubic-bezier(0.2, 1.6, 0.4, 1);
 }
 
 @keyframes pxe-wave {
@@ -192,77 +662,191 @@
   }
 }
 
-/* ---- Overlay (win screen) ---- */
-
-.overlay {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  background: rgb(11 29 46 / 0.35);
-  pointer-events: none;
+@keyframes pxe-plant {
+  from {
+    scale: 1 0.3;
+  }
 }
 
-.overlay[hidden] {
+/* Ladders: ink rails over the list's markers, one rung per item. */
+.ladder {
+  box-sizing: border-box;
+  border-left: 3px solid var(--ink);
+  border-right: 3px solid var(--ink);
+  background: rgb(110 231 183 / 0.16);
+}
+
+.ladder .rung {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  margin-top: -1px;
+  background: var(--ink);
+}
+
+/* Portals: same-page links get a violet sticker frame. */
+.portal {
+  box-sizing: border-box;
+  margin: -3px 0 0 -4px;
+  padding: 3px 4px;
+  border: 2px solid var(--portal);
+  border-radius: 8px;
+  background: rgb(167 139 250 / 0.14);
+  animation: pxe-portal 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes pxe-portal {
+  from {
+    border-color: rgb(167 139 250 / 0.45);
+  }
+}
+
+.portal-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 6px;
+  border: 2.5px solid var(--ink);
+  border-radius: 10px;
+  background: #ede9fe;
+  box-shadow: 0 3px 0 var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  animation: pxe-pop 0.2s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+.portal-hint[hidden] {
   display: none;
 }
 
-.panel {
-  pointer-events: auto;
-  max-width: min(92vw, 420px);
-  padding: 24px 28px;
-  border-radius: 16px;
-  background: var(--pxe-ink);
-  color: #fff;
-  text-align: center;
-  box-shadow: 0 12px 40px rgb(0 0 0 / 0.4);
+@keyframes pxe-pop {
+  from {
+    scale: 0.6;
+    opacity: 0;
+  }
 }
 
-.panel h2 {
-  margin: 0 0 8px;
-  font-size: 24px;
-  color: var(--pxe-accent);
+/* ---- Particle effects (positioned at their centre). ---- */
+
+.fx {
+  width: 0;
+  height: 0;
 }
 
-.panel p {
-  margin: 8px 0;
-  line-height: 1.4;
+.fx i {
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  animation: pxe-particle 0.55s ease-out forwards;
 }
 
-.panel .stats {
-  display: flex;
-  gap: 16px;
-  justify-content: center;
-  color: var(--pxe-ice);
+.fx-snow i {
+  background: var(--snow);
+  box-shadow: 0 0 0 1.5px var(--glacier);
 }
 
-.panel .actions {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-  margin-top: 16px;
+.fx-sparkle i {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--fish);
+  box-shadow: 0 0 0 1.5px var(--ink);
+  rotate: 45deg;
 }
 
-.panel button {
-  font: inherit;
-  padding: 8px 16px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--pxe-accent);
-  color: var(--pxe-ink);
-  font-weight: 600;
-  cursor: pointer;
+@keyframes pxe-particle {
+  to {
+    translate: var(--dx) var(--dy);
+    opacity: 0;
+    scale: 0.4;
+  }
 }
 
-.panel button.secondary {
-  background: #2b4560;
-  color: #fff;
+.fx-warp i {
+  left: -32px;
+  top: -32px;
+  width: 64px;
+  height: 64px;
+  border: 3px solid var(--portal);
+  background: none;
+  animation: pxe-warp 0.6s ease-out forwards;
 }
 
-.panel button:focus-visible {
-  outline: 3px solid var(--pxe-ice);
-  outline-offset: 2px;
+@keyframes pxe-warp {
+  from {
+    scale: 0.2;
+    opacity: 1;
+  }
+  to {
+    scale: 1.6;
+    opacity: 0;
+  }
 }
+
+/* ================================================================ X-ray */
+
+.xray-layer > div {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.xr-box {
+  --c: #38bdf8;
+  box-sizing: border-box;
+  border: 2px dashed var(--c);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--c) 8%, transparent);
+}
+
+.xr-label {
+  position: absolute;
+  top: -1px;
+  left: -2px;
+  translate: 0 -100%;
+  padding: 1px 7px;
+  border: 2px solid var(--ink);
+  border-radius: 6px 6px 6px 0;
+  background: var(--c);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+/* Lists: label on the right, so it does not hide under the labels of its items. */
+.xr-box[data-role='échelle'] > .xr-label {
+  left: auto;
+  right: -2px;
+  border-radius: 6px 6px 0 6px;
+}
+
+.xr-shape {
+  --c: #38bdf8;
+  background: var(--c);
+  opacity: 0.9;
+}
+
+.xr-solid {
+  background: color-mix(in srgb, var(--c) 30%, transparent);
+  outline: 2px solid var(--c);
+  outline-offset: -2px;
+}
+
+[data-role='plateforme'] { --c: #38bdf8; }
+[data-role='rebord'] { --c: #a5f3fc; }
+[data-role='bloc'] { --c: #fb923c; }
+[data-role='échelle'] { --c: var(--mint); }
+[data-role='portail'] { --c: var(--portal); }
+[data-role='objectif'] { --c: #facc15; }
+[data-role='départ'] { --c: #f9a8d4; }
+[data-role='glace'] { --c: #ffffff; }
 
 .sr-only {
   position: absolute;

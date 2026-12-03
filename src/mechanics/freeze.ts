@@ -11,9 +11,9 @@ export class Freeze {
 
   constructor(private readonly container: HTMLElement) {}
 
-  /** Number of page elements that can be frozen (those with at least one collider). */
-  setEligible(colliders: readonly Collider[]): void {
-    this.eligible = new Set(colliders.filter((c) => c.key >= 0).map((c) => c.key)).size;
+  /** Page elements that can be frozen: those with a collider, plus `extra` (ladders). */
+  setEligible(colliders: readonly Collider[], extra: readonly number[] = []): void {
+    this.eligible = new Set([...colliders.filter((c) => c.key >= 0).map((c) => c.key), ...extra]).size;
   }
 
   isFrozen(key: number): boolean {

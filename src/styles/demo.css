@@ -1,13 +1,20 @@
-/* Styles of the demo page only. The engine never depends on them. */
+/*
+ * Styles of the demo page only. The engine never depends on them.
+ *
+ * The demo stands in for an ordinary website: calm, readable, blue-grey, so
+ * the game's ink-outlined stickers stand out on top of it. One display moment:
+ * the huge condensed <h1>, which is also the goal of the climb.
+ */
 
 :root {
-  --bg: #f4f8fb;
+  --bg: #eef5fa;
   --surface: #ffffff;
-  --ink: #0b1d2e;
-  --muted: #4a5d70;
-  --accent: #0077b6;
-  --border: #d5e2ec;
-  --radius: 12px;
+  --ink: #14213d;
+  --muted: #4a5878;
+  --line: #cfe0ec;
+  --sea: #1d6fa5;
+  --mint: #6ee7b7;
+  --radius: 14px;
   color-scheme: light;
 }
 
@@ -29,12 +36,39 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 17px/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Bricolage Grotesque Variable', system-ui, 'Segoe UI', sans-serif;
+  font-size: 17px;
+  line-height: 1.6;
+  font-optical-sizing: auto;
 }
 
 a {
-  color: var(--accent);
+  color: var(--sea);
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1.5px;
 }
+
+h1,
+h2,
+h3 {
+  font-stretch: 80%;
+  letter-spacing: -0.01em;
+}
+
+h2 {
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.1;
+  margin: 0 0 16px;
+}
+
+h3 {
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/* ---- Header (sticky: never a collider, design amendment 3) ---- */
 
 .site-header {
   position: sticky;
@@ -42,31 +76,95 @@ a {
   z-index: 10;
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 8px 24px;
   align-items: center;
-  padding: 12px 24px;
-  background: var(--ink);
-  color: #fff;
+  padding: 10px 24px;
+  background: rgb(238 245 250 / 0.92);
+  backdrop-filter: blur(8px);
+  border-bottom: 1.5px solid var(--line);
 }
 
 .site-header .logo {
-  color: #fff;
-  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-weight: 800;
+  font-stretch: 80%;
+  font-size: 1.2rem;
   text-decoration: none;
+}
+
+.logo-mark {
+  width: 22px;
+  height: 22px;
+  border-radius: 50% 50% 50% 8px;
+  background: var(--sea);
+  box-shadow: inset -6px -6px 0 #7cc8f2;
 }
 
 .site-header nav {
   display: flex;
-  gap: 16px;
+  gap: 20px;
   margin-right: auto;
 }
 
 .site-header nav a {
-  color: #bfe9ff;
+  color: var(--muted);
+  font-weight: 600;
+  text-decoration: none;
 }
 
+.site-header nav a:hover {
+  color: var(--ink);
+}
+
+/* The bridge to the game: drawn in the game's own sticker style. */
+#pxe-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px 7px 14px;
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  background: var(--mint);
+  box-shadow: 0 3px 0 var(--ink);
+  color: var(--ink);
+  font-weight: 700;
+  transition: translate 0.08s, box-shadow 0.08s;
+}
+
+#pxe-toggle:hover {
+  translate: 0 -1px;
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+#pxe-toggle:active {
+  translate: 0 3px;
+  box-shadow: none;
+}
+
+#pxe-toggle[aria-pressed='true'] {
+  background: #fff;
+}
+
+#pxe-toggle kbd {
+  min-width: 1.6em;
+  padding: 0 0.35em;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: #fff;
+  font-weight: 700;
+  font-size: 0.8em;
+  line-height: 1.5;
+  font-family: inherit;
+  text-align: center;
+}
+
+/* ---- Content ---- */
+
 main {
-  max-width: 820px;
+  max-width: 760px;
   margin: 0 auto;
   padding: 24px;
 }
@@ -75,31 +173,82 @@ section {
   margin: 56px 0;
 }
 
+/* Level design: keep the climb from the footer to the form within one jump. */
+section:last-child {
+  margin-bottom: 16px;
+}
+
+.hero {
+  margin-top: 40px;
+}
+
 .hero h1 {
-  font-size: clamp(2rem, 5vw, 3.2rem);
-  line-height: 1.15;
-  margin: 24px 0 12px;
+  /* Level design: the lead must stay within one jump of the title. */
+  margin: 0 0 6px;
+  font-size: clamp(2.8rem, 9vw, 5.6rem);
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
 }
 
 .lead {
-  font-size: 1.15rem;
+  margin-top: 0;
+  max-width: 34em;
+  font-size: 1.2rem;
+  line-height: 1.55;
   color: var(--muted);
 }
 
+.lead kbd {
+  padding: 0 0.4em;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 2px 0 var(--ink);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 0.85em;
+  line-height: 1.4;
+  font-family: inherit;
+}
+
+p {
+  max-width: 38em;
+}
+
 .facts {
-  padding-left: 1.2em;
+  padding-left: 1.4em;
+}
+
+.facts li::marker {
+  color: var(--sea);
 }
 
 .card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 16px 20px;
   margin: 20px 0;
+  padding: 18px 22px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 
 .card h3 {
   margin-top: 0;
+}
+
+details summary {
+  cursor: pointer;
+  color: var(--sea);
+  font-weight: 600;
+}
+
+code {
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+  background: var(--bg);
+  font-size: 0.92em;
 }
 
 .figure {
@@ -107,72 +256,119 @@ section {
 }
 
 .figure-art {
-  height: 180px;
+  /* Low enough to climb from the caption in one jump (no ice ledge needed). */
+  height: 96px;
   border-radius: var(--radius);
   background:
-    linear-gradient(160deg, transparent 55%, #e9f6ff 55% 70%, transparent 70%),
-    linear-gradient(200deg, transparent 50%, #d7efff 50% 68%, transparent 68%),
-    linear-gradient(#7ec8f0, #cdeeff);
+    linear-gradient(162deg, transparent 52%, #ffffff 52% 66%, transparent 66%),
+    linear-gradient(198deg, transparent 48%, #dff2ff 48% 70%, transparent 70%),
+    linear-gradient(#5aa9dc, #bfe3f7 70%, #e6f5ff);
 }
 
 figcaption {
+  margin-top: 8px;
   color: var(--muted);
-  font-size: 0.9rem;
-  margin-top: 6px;
+  font-size: 0.92rem;
 }
+
+/* ---- Form ---- */
 
 .contact-form {
   display: grid;
-  gap: 8px;
+  gap: 6px;
   max-width: 480px;
+}
+
+.contact-form label {
+  font-weight: 600;
 }
 
 .contact-form input,
 .contact-form textarea {
+  margin-bottom: 6px;
+  padding: 9px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
   font: inherit;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+}
+
+/* Level design: low enough to climb from the buttons in one jump. */
+.contact-form textarea {
+  height: 80px;
+  resize: none;
 }
 
 .form-actions {
   display: flex;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 button {
-  font: inherit;
-  padding: 8px 16px;
+  padding: 8px 18px;
   border: 0;
-  border-radius: 8px;
-  background: var(--accent);
+  border-radius: 10px;
+  background: var(--sea);
   color: #fff;
+  font: inherit;
+  font-weight: 600;
   cursor: pointer;
 }
 
 button.secondary {
-  background: var(--border);
+  background: var(--line);
   color: var(--ink);
-}
-
-#pxe-toggle {
-  background: #ffb703;
-  color: var(--ink);
-  font-weight: 600;
 }
 
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
-textarea:focus-visible {
-  outline: 3px solid #ffb703;
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--sea);
   outline-offset: 2px;
 }
 
 .site-footer {
   padding: 24px;
-  text-align: center;
+  border-top: 1.5px solid var(--line);
   color: var(--muted);
-  border-top: 1px solid var(--border);
+  text-align: center;
+}
+
+@media (max-width: 560px) {
+  .site-header {
+    padding: 8px 16px;
+  }
+
+  /* Logo and button on one row, links below: a shorter sticky header. */
+  .site-header .logo {
+    margin-right: auto;
+  }
+
+  .site-header nav {
+    order: 3;
+    width: 100%;
+    margin: 0;
+    font-size: 0.95rem;
+  }
+
+  .site-header {
+    column-gap: 12px;
+  }
+
+  #pxe-toggle {
+    padding: 5px 12px;
+    font-size: 0.95rem;
+  }
+
+  #pxe-toggle kbd {
+    display: none;
+  }
+
+  main {
+    padding: 16px;
+  }
 }
