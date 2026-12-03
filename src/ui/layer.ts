@@ -70,6 +70,20 @@ export class Layer {
     this.announcer.textContent = message;
   }
 
+  /**
+   * Sizes the world layer to the page and clips it there, so the game's own
+   * drawings (a fish flying in, snow near the edge) never make the page
+   * wider or taller: no host scrollbar, and a stable page size for the scan.
+   * `null` shrinks it to nothing, to measure the page without it.
+   */
+  fitPage(size: { width: number; height: number } | null): void {
+    Object.assign(this.host.style, {
+      width: size ? `${size.width}px` : '0',
+      height: size ? `${size.height}px` : '0',
+      overflow: size ? 'clip' : 'hidden',
+    });
+  }
+
   destroy(): void {
     this.host.remove();
     this.uiHost.remove();

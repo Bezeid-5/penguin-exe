@@ -228,10 +228,24 @@ exactly as before.
   | Width | Colliders | Ice ledges | Walls | Game fps | Goal and 8 fish reachable |
   |---|---|---|---|---|---|
   | 1280 | 91 | 7 | 28 | 60 | yes |
-  | 768 | 94 | 7 | 13 to 19 | 60 | yes |
-  | 390 | 124 | 4 | 16 | 59 | yes |
+  | 768 | 94 | 7 | 13 | 60 | yes |
+  | 390 | 130 | 10 | 1 | 59 | yes |
 
-  The demo page still needs 0 ledges at 1280, 768 and 390 px.
+  The demo page still needs 0 ledges at 1280, 768 and 390 px. At 390 px the
+  cards fill the width: no room beside them for a wall jump, so the goal of
+  fewer than 8 ledges is not met there. (A first measure gave 4 ledges and 16
+  walls at 390 px: it was wrong, see the next point.)
+- **Stable scan:** the page size used to be read with the game's own
+  drawings in it (a fish flying in from the side widened the page by up to
+  300 px), so walls along the right edge came and went between scans. The
+  world layer is now shrunk to nothing while the page is measured, then
+  sized to the page and clipped (`overflow: clip`): the game never widens
+  the host page. A rescan also runs when an image, iframe or video of the
+  page finishes loading (`load` / `loadeddata` listened to in the capture
+  phase), when web fonts load (`document.fonts.ready`, then `loadingdone`),
+  and when `body` changes size. Checked on stress.html with images delayed
+  2.5 s: same walls, ledges and colliders before and after they load, and
+  as with a fast load, at 1280, 768 and 390 px.
 - **Top inset:** the bottom of the page's fixed/sticky bars at the top of the
   viewport is measured every 15 frames by hit-testing the top edge (it also
   finds bars outside `root`). The camera band starts below it, the compass

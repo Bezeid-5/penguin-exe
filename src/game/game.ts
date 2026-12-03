@@ -261,7 +261,10 @@ export class Game {
     const width = document.documentElement.clientWidth;
     const reflowed = this.viewWidth !== 0 && width !== this.viewWidth;
     this.viewWidth = width;
+    // Measure the page without the game's layer, then clip the layer to it.
+    this.layer.fitPage(null);
     const scan = scanPage(this.options.root);
+    this.layer.fitPage({ width: scan.pageWidth, height: scan.pageHeight });
     this.scan = scan;
     this.setSize(penguinHeight(scan.lineHeights));
 
