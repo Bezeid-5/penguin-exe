@@ -1,5 +1,5 @@
 import { KEY_BOUNDS, type Collider } from '../physics/collide';
-import type { Rect } from '../geom';
+import { median, overlaps, type Rect } from '../geom';
 import { parseLineHeight } from './sizing';
 
 /**
@@ -51,12 +51,24 @@ export interface ScanResult {
   goalKey: number;
   pageWidth: number;
   pageHeight: number;
+  /** Top of the floor: the bottom of `root` (the page bottom for <body>). */
+  floorY: number;
+  /** Boxes of [data-penguin="ignore"] elements (document px): no ledge over them. */
+  ignored: Rect[];
 }
 
 const SOLID_TAGS = new Set([
   'button', 'input', 'textarea', 'select', 'img', 'video', 'canvas', 'iframe',
   'svg', 'object', 'embed', 'meter', 'progress',
 ]);
+/**
+ * Media: solid when small (icons, thumbnails). A tall one, or one with content
+ * drawn over it (hero image with its title on top), would trap the penguin or
+ * hide the level: it becomes a backdrop with a one-way top edge instead.
+ */
+const MEDIA_TAGS = new Set(['img', 'video', 'canvas', 'iframe', 'svg', 'object', 'embed']);
+/** Tallest media kept solid, in line-heights of the page's text. */
+const MEDIA_SOLID_LINES = 4;
 const SKIP_TAGS = new Set(['script', 'style', 'noscript', 'template', 'head', 'link', 'meta']);
 const NO_BOX_TAGS = new Set(['html', 'body', 'main']);
 const MIN_BOX_WIDTH = 24;
@@ -102,6 +114,7 @@ export function scanPage(root: Element): ScanResult {
   const ladders: Ladder[] = [];
   const portals: Portal[] = [];
   const rejected = new Set<Element>();
+  const ignored: Rect[] = [];
 
   const colliders: Collider[] = [];
   let nextId = 0;
@@ -110,6 +123,8 @@ export function scanPage(root: Element): ScanResult {
   };
 
   const solidEls = new Set<Node>();
+  /** Media made solid by their tag only (not by data-penguin="solid"). */
+  const mediaKeys = new Set<number>();
   const textNodes: Text[] = [];
   const lines: LineRect[] = [];
   const range = document.createRange();
@@ -125,6 +140,8 @@ export function scanPage(root: Element): ScanResult {
       // Also skips the game's own hosts, which carry data-penguin="ignore".
       if (el.getAttribute('data-penguin') === 'ignore') {
         rejected.add(el);
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) ignored.push({ x: r.left + sx, y: r.top + sy, w: r.width, h: r.height });
         return NodeFilter.FILTER_REJECT;
       }
       const s = style(el);
@@ -170,6 +187,7 @@ export function scanPage(root: Element): ScanResult {
         const key = keyOf(el);
         addCollider(r, 'solid', key);
         setRole(key, 'solid');
+        if (MEDIA_TAGS.has(el.localName) && el.getAttribute('data-penguin') !== 'solid') mediaKeys.add(key);
       }
       continue;
     }
@@ -205,7 +223,8 @@ export function scanPage(root: Element): ScanResult {
   portals.push(...live);
   range.detach();
 
-  for (const line of mergeLines(lines)) {
+  const merged = mergeLines(lines);
+  for (const line of merged) {
     colliders.push({ id: nextId++, kind: 'platform', key: line.key, x: line.x, y: line.y, w: line.w, h: line.h });
   }
 
@@ -215,12 +234,25 @@ export function scanPage(root: Element): ScanResult {
     lineHeights.push(parseLineHeight(s.lineHeight, s.fontSize));
   }
 
+  // Tall media, or media with text drawn over them, become backdrops.
+  const maxMedia = MEDIA_SOLID_LINES * (lineHeights.length ? median(lineHeights) : 24);
+  for (const c of colliders) {
+    if (c.kind !== 'solid' || !mediaKeys.has(c.key)) continue;
+    if (c.h > maxMedia || merged.some((l) => overlaps(c, l))) {
+      c.kind = 'platform';
+      c.h = Math.min(c.h, BOX_PLATFORM_HEIGHT);
+      roles[c.key] = 'box';
+    }
+  }
+
   const doc = document.documentElement;
   const pageWidth = Math.max(doc.scrollWidth, doc.clientWidth);
   const pageHeight = Math.max(doc.scrollHeight, doc.clientHeight);
-  // Floor under the page and walls on both sides.
+  // Floor under the level (the page, or `root` only) and walls on both sides.
+  const wholePage = root === document.body || root === doc;
+  const floorY = wholePage ? pageHeight : Math.min(pageHeight, Math.ceil(root.getBoundingClientRect().bottom + sy));
   colliders.push(
-    { id: nextId++, kind: 'solid', key: KEY_BOUNDS, x: -1000, y: pageHeight, w: pageWidth + 2000, h: 1000 },
+    { id: nextId++, kind: 'solid', key: KEY_BOUNDS, x: -1000, y: floorY, w: pageWidth + 2000, h: 1000 },
     { id: nextId++, kind: 'solid', key: KEY_BOUNDS, x: -1000, y: -10000, w: 1000, h: pageHeight + 20000 },
     { id: nextId++, kind: 'solid', key: KEY_BOUNDS, x: pageWidth, y: -10000, w: 1000, h: pageHeight + 20000 },
   );
@@ -236,6 +268,8 @@ export function scanPage(root: Element): ScanResult {
     goalKey: findGoalKey(root, keyIndex, colliders),
     pageWidth,
     pageHeight,
+    floorY,
+    ignored,
   };
 }
 

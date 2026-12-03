@@ -17,6 +17,7 @@ export type Action =
   | 'down'
   | 'jump'
   | 'act'
+  | 'peck'
   | 'xray'
   | 'pause'
   | 'restart'
@@ -34,6 +35,7 @@ export const KEYMAP: Readonly<Record<string, Action>> = {
   KeyS: 'down',
   Space: 'jump',
   KeyE: 'act',
+  KeyF: 'peck',
   KeyX: 'xray',
   Escape: 'pause',
   KeyR: 'restart',

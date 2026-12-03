@@ -19,6 +19,7 @@ const CONTROLS: [string[], string][] = [
   [['↓'], 'Descendre à travers une ligne'],
   [['↑'], 'Grimper le long d’une liste'],
   [['E'], 'Entrer dans un lien'],
+  [['F'], 'Picorer un mot'],
   [['X'], 'Voir la page en rayons X'],
   [['Échap'], 'Pause'],
 ];

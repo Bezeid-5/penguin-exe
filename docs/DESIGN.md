@@ -127,7 +127,7 @@ exactly as before.
   (not in a sticky/fixed/ignored part). Standing on the link shows
   "E : portail → #id"; `E` teleports the penguin above the highest platform
   inside the target. The link is never clicked. A used portal counts as frozen.
-- _After approval:_ typed bridges, peck, switches.
+- Peck: done (see below). _Postponed:_ typed bridges, switches.
 
 ## Game UI (redesign before Phase 4 commit)
 
@@ -153,6 +153,57 @@ exactly as before.
   and quit the game. The engine now takes focus off that button on start.
 - The start point keeps 96 px free under it for the dock.
 
+## Robustness and integration (before peck)
+
+- **Stress page** `dev/stress.html` (dev only, not in any build): magazine
+  layout not made for the game. Results (Chromium, game loop measured):
+
+  | Width | Colliders | Ice ledges | Game fps | Goal and 8 fish reachable |
+  |---|---|---|---|---|
+  | 1280 | 110 | 26 | 60 | yes |
+  | 768 | 112 | 25 | 60 | yes |
+  | 390 | 144 | 24 | 60 | yes |
+
+  "Reachable" is a graph check over the platforms with the jump limits used
+  by the ledges (solids block jumps), from the start point.
+- **Media rule** (engine fix found on the stress page): `img`, `video`,
+  `canvas`, `iframe`, `svg`, `object`, `embed` are solid only if at most 4
+  text lines tall and with no text over them. Otherwise (hero image, card
+  photo) they are backdrops: a one-way platform on their top edge. Before
+  this, the hero's title was inside a solid block and the goal was
+  unreachable. `data-penguin="solid"` still forces a solid.
+- **`root` option:** the floor is now the bottom of `root` (it was the page
+  bottom, so ledges were added outside the level).
+- **Ledges avoid content:** a ledge moves sideways off text, solids and
+  `data-penguin="ignore"` blocks when a spot within jump reach is free; if
+  none is free, it stays (reachability first). Stress page: 2 or 3 ledges per
+  width still overlap content.
+- **System font:** the stress page and the integration test load no web font;
+  the game UI renders in the system font (Segoe UI on Windows) with no layout
+  break.
+- `@fontsource-variable/bricolage-grotesque` is a devDependency: only the
+  demo page imports it. The engine has no runtime dependency.
+- **Integration test:** the exact README snippet, on a host page with a fixed
+  header and a `data-penguin="ignore"` block, loading
+  `dist-lib/penguin-exe.iife.js`: starts with `root: main`, nothing outside
+  `main` in the level, `stop()` removes both layers.
+
+## Peck (`F`)
+
+- `F` pecks the word in front of the beak, else the word under the feet.
+  Visual only (amendment 1): a cracked-ice mark is drawn over the word in the
+  game layer from `Range.getClientRects()`; the page's text and DOM do not
+  change (checked by comparing `body.innerHTML` before and after).
+- Pecking the same word again deepens the crack (3 levels). At most 60 marks;
+  they follow their word after a reflow, disappear if the word is gone, and
+  are cleared on restart.
+- **Key conflict with portals:** peck has its own key, `F`. `E` stays the
+  portal key only, so standing on a link, `E` always takes the portal and `F`
+  always pecks; one key never does two things.
+- Words are found with `caretPositionFromPoint` (or `caretRangeFromPoint`);
+  the game's layers are click-through, so they are not hit. Only text nodes
+  that are part of the level can be pecked.
+
 ## Architecture
 
 - `src/index.ts`: public API (`start`, `stop`, `toggle`, `isRunning`,
@@ -164,7 +215,7 @@ exactly as before.
 - `src/physics/collide.ts`: collision resolution (pure, unit-tested).
 - `src/ui/`: `layer.ts`, `hud.ts`, `panels.ts`, `toasts.ts`, `compass.ts`,
   `fx.ts`, `sprites.ts`, `layer.css`.
-- `src/mechanics/`: `fish.ts`, `freeze.ts`, `xray.ts`. Ladders and portals
+- `src/mechanics/`: `fish.ts`, `freeze.ts`, `xray.ts`, `peck.ts`. Ladders and portals
   live in `game.ts` (they need the penguin's physics state).
 - `src/entities/penguin.ts`, `src/ui/` (layer, HUD, sprites, styles).
 

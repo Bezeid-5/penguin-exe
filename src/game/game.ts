@@ -4,6 +4,7 @@ import { PenguinSprite, type Anim } from '../entities/penguin';
 import { overlaps, type Rect } from '../geom';
 import { FishSchool } from '../mechanics/fish';
 import { Freeze } from '../mechanics/freeze';
+import { Pecks } from '../mechanics/peck';
 import { XRay, type XEntry, type XRole } from '../mechanics/xray';
 import { KEY_BOUNDS, KEY_LEDGE, moveBody, type Body, type Collider } from '../physics/collide';
 import { Compass } from '../ui/compass';
@@ -82,6 +83,9 @@ export class Game {
   private readonly panels: Panels;
   private readonly toasts: Toasts;
   private readonly compass: Compass;
+  private readonly pecks: Pecks;
+  /** Time left in the peck animation (s). */
+  private peckTimer = 0;
   private readonly flag: HTMLElement;
   private readonly xray: XRay;
   private readonly watcher: LayoutWatcher;
@@ -102,6 +106,8 @@ export class Game {
     this.flag.className = 'flag';
     this.flag.innerHTML = FLAG_SVG;
     flagLayer.append(this.flag);
+    // Peck marks: over the page's words, under the fish and the penguin.
+    const peckLayer = layer.addWorldLayer('peck-layer');
     this.fish = new FishSchool(layer.addWorldLayer('fish-layer'));
     this.penguin = new PenguinSprite(layer.addWorldLayer('penguin-layer'));
     this.fxLayer = layer.addWorldLayer('fx-layer');
@@ -111,6 +117,7 @@ export class Game {
     this.fxLayer.append(this.portalHint);
     this.xray = new XRay(layer.addWorldLayer('xray-layer'));
     this.fx = new Fx(this.fxLayer);
+    this.pecks = new Pecks(peckLayer, this.fx);
     this.hud = new Hud(layer.hud);
     this.panels = new Panels(layer.overlay);
     this.toasts = new Toasts(layer.toasts, (m) => layer.announce(m));
@@ -130,6 +137,7 @@ export class Game {
   /** New game. `intro`: show the start screen first (first launch only). */
   reset(intro = false): void {
     this.freeze.reset();
+    this.pecks.clear();
     this.fish.place(this.scan.textNodes, FISH_COUNT, this.goalElement(), this.H);
     this.freeze.render(this.colliders);
     this.seconds = 0;
@@ -199,7 +207,7 @@ export class Game {
   private spawn(): void {
     const start = this.startPlatform();
     const x = start ? start.x + Math.min(start.w * 0.1, 40) : window.scrollX + 40;
-    const y = (start ? start.y : this.scan.pageHeight) - this.H * 1.5;
+    const y = (start ? start.y : this.scan.floorY) - this.H * 1.5;
     this.body.x = x;
     this.body.y = y;
     this.body.vx = 0;
@@ -230,7 +238,7 @@ export class Game {
     const goalTop = Math.min(...this.goalLinesFrom(scan.colliders, scan.goalKey).map((c) => c.y), scan.pageHeight);
     const goalLine = this.goalLinesFrom(scan.colliders, scan.goalKey)[0];
     const tops: Rect[] = scan.colliders
-      .filter((c) => c.key !== KEY_BOUNDS || c.y === scan.pageHeight) // keep the floor, drop the side walls
+      .filter((c) => c.key !== KEY_BOUNDS || c.y === scan.floorY) // keep the floor, drop the side walls
       .map((c) => ({ x: Math.max(0, c.x), y: c.y, w: Math.min(c.w, scan.pageWidth), h: 4 }));
     // Ladder = the list's marker column, at least 0.9 H wide.
     this.ladders = scan.ladders.map((l) => ({ ...l, w: Math.min(l.w, Math.max(l.padLeft, this.H * 0.9)) }));
@@ -242,6 +250,7 @@ export class Game {
       ledgeHeight: Math.max(6, Math.round(this.H * 0.22)),
       targetX: goalLine ? goalLine.x + goalLine.w / 2 : scan.pageWidth / 2,
       pageWidth: scan.pageWidth,
+      avoid: [...scan.colliders.filter((c) => c.key >= 0), ...scan.ignored],
     }, this.ladders);
 
     let id = scan.colliders.length;
@@ -259,6 +268,8 @@ export class Game {
     this.freeze.setEligible(this.colliders, [...this.ladders.map((l) => l.key), ...this.portals.map((p) => p.key)]);
     this.freeze.render(this.colliders);
     this.fish.layout(scan.textNodes, this.goalElement(), this.H);
+    this.pecks.setAllowed(scan.textNodes);
+    this.pecks.layout();
     this.updateFlag();
     this.renderXray();
 
@@ -293,7 +304,7 @@ export class Game {
    * the bottom.
    */
   private startPlatform(): Collider | undefined {
-    const limit = this.scan.pageHeight - START_CLEARANCE;
+    const limit = Math.min(this.scan.floorY, this.scan.pageHeight - START_CLEARANCE);
     let best: Collider | undefined;
     let lowest: Collider | undefined;
     for (const c of this.colliders) {
@@ -430,6 +441,8 @@ export class Game {
     if (this.climbing) this.stepClimb(dt, dir);
     else this.stepWalk(dt, dir);
     this.stepPortals(dt);
+    this.peckTimer = Math.max(0, this.peckTimer - dt);
+    if (input.wasPressed('peck') && !this.climbing) this.peck();
 
     // Fish.
     if (this.fish.collect(this.spriteRect()) > 0) {
@@ -595,6 +608,26 @@ export class Game {
     );
   }
 
+  // ---------------------------------------------------------------- peck
+
+  /** Pecks the word in front of the beak, else the word under the feet. Visual only. */
+  private peck(): void {
+    this.peckTimer = 0.22;
+    const s = this.spriteRect();
+    const beakX = this.facing > 0 ? s.x + s.w + this.H * 0.12 : s.x - this.H * 0.12;
+    const cx = s.x + s.w / 2;
+    const feet = s.y + s.h;
+    const word = this.pecks.peck([
+      { x: beakX, y: s.y + this.H * 0.35 },
+      { x: beakX, y: s.y + this.H * 0.7 },
+      { x: cx + this.facing * s.w * 0.3, y: feet + 4 },
+    ]);
+    if (word) {
+      this.toasts.once('peck', 'Le pingouin picore les mots : seul le jeu les voit abîmés.', 'info', 3600);
+      this.layer.announce(`Picoré : « ${word} ».`);
+    }
+  }
+
   // ---------------------------------------------------------------- portals
 
   /** Where a portal leads: above the highest platform inside its target. */
@@ -680,6 +713,7 @@ export class Game {
     let anim: Anim = 'idle';
     if (this.climbing) anim = this.body.vy !== 0 || this.body.vx !== 0 ? 'climb' : 'hang';
     else if (!this.ground) anim = this.body.vy < 0 ? 'jump' : 'fall';
+    else if (this.peckTimer > 0) anim = 'peck';
     else if (Math.abs(this.body.vx) > this.H * 0.5) anim = 'walk';
     this.penguin.draw(x - inset, y, this.facing, anim);
     if (this.state === 'running') this.camera(false);

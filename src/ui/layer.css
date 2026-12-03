@@ -491,6 +491,7 @@ kbd {
 .portal,
 .portal-hint,
 .fx,
+.peck,
 .flag {
   position: absolute;
   top: 0;
@@ -577,6 +578,38 @@ kbd {
   to {
     transform: rotate(5deg) translateY(-2px);
   }
+}
+
+/* Peck: a quick bow toward the facing side (the sprite is mirrored for left). */
+.penguin[data-anim='peck'] svg {
+  transform: rotate(16deg) translate(6%, 4%);
+}
+
+/* A pecked word: chipped ice over it, cracks drawn on top. Visual only, the
+   page's text is unchanged. Deeper cracks at levels 2 and 3. */
+.peck {
+  box-sizing: border-box;
+  border-radius: 3px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 20' preserveAspectRatio='none'%3E%3Cpath d='M2 11L14 7L21 13L33 5L41 12L58 8' fill='none' stroke='%2314213d' stroke-width='1.6' stroke-linejoin='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E")
+      center / 100% 100% no-repeat,
+    rgb(214 241 255 / 0.45);
+  box-shadow: inset 0 0 0 1.5px rgb(124 200 242 / 0.8);
+  animation: pxe-pop 0.18s ease-out;
+}
+
+.peck[data-level='2'] {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 20' preserveAspectRatio='none'%3E%3Cpath d='M2 11L14 7L21 13L33 5L41 12L58 8M14 7L18 1M33 5L30 19M41 12L47 19' fill='none' stroke='%2314213d' stroke-width='1.6' stroke-linejoin='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E")
+      center / 100% 100% no-repeat,
+    rgb(214 241 255 / 0.65);
+}
+
+.peck[data-level='3'] {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 20' preserveAspectRatio='none'%3E%3Cpath d='M2 11L14 7L21 13L33 5L41 12L58 8M14 7L18 1M33 5L30 19M41 12L47 19M21 13L8 19M33 5L45 1' fill='none' stroke='%2314213d' stroke-width='1.8' stroke-linejoin='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E")
+      center / 100% 100% no-repeat,
+    rgb(214 241 255 / 0.85);
 }
 
 /* Fish: small orange sticker above its word, bobbing. */
@@ -748,6 +781,15 @@ kbd {
 .fx-snow i {
   background: var(--snow);
   box-shadow: 0 0 0 1.5px var(--glacier);
+}
+
+.fx-debris i {
+  width: 5px;
+  height: 4px;
+  border-radius: 1px;
+  background: var(--frost);
+  box-shadow: 0 0 0 1.5px var(--ink);
+  animation-timing-function: cubic-bezier(0.3, 0, 0.8, 0.6);
 }
 
 .fx-sparkle i {

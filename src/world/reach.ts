@@ -11,6 +11,8 @@ export interface ReachParams {
   targetX: number;
   /** Page width: ledges stay inside [0, pageWidth]. */
   pageWidth: number;
+  /** Areas a ledge should not cover (text, ignored blocks), when there is room elsewhere. */
+  avoid?: readonly Rect[];
 }
 
 /**
@@ -56,19 +58,17 @@ export function buildLedges(
       const w = p.ledgeWidth;
       const side = to.x + to.w / 2 < from.x + from.w / 2 ? -1 : 1;
       const x = side < 0 ? from.x - p.maxSide * 0.8 - w : from.x + from.w + p.maxSide * 0.8;
-      const ledge: Rect = {
-        x: clamp(x, 0, Math.max(0, p.pageWidth - w)),
-        y: from.y - Math.min(step, Math.max(gap / 2, 4)),
-        w,
-        h: p.ledgeHeight,
-      };
+      const y = from.y - Math.min(step, Math.max(gap / 2, 4));
+      const x0 = clamp(x, 0, Math.max(0, p.pageWidth - w));
+      const ledge: Rect = { x: freeX(x0, y, x0 - p.maxSide * 0.4, x0 + p.maxSide * 0.4, p), y, w, h: p.ledgeHeight };
       ledges.push(ledge);
       all.push(ledge);
     } else {
       const count = Math.max(1, Math.ceil(gap / step) - 1);
-      const x = ledgeX(from, to, p);
+      const { x, lo, hi } = ledgeX(from, to, p);
       for (let i = 1; i <= count && ledges.length < maxLedges; i++) {
-        const ledge: Rect = { x, y: from.y - (gap * i) / (count + 1), w: p.ledgeWidth, h: p.ledgeHeight };
+        const y = from.y - (gap * i) / (count + 1);
+        const ledge: Rect = { x: freeX(x, y, lo, hi, p), y, w: p.ledgeWidth, h: p.ledgeHeight };
         ledges.push(ledge);
         all.push(ledge);
       }
@@ -92,7 +92,7 @@ function canClimb(from: Rect, all: readonly Rect[], ladders: readonly Rect[], p:
 }
 
 /** x for a ledge reachable from `from` and from which `to` is reachable, leaning toward targetX. */
-function ledgeX(from: Rect, to: Rect | undefined, p: ReachParams): number {
+function ledgeX(from: Rect, to: Rect | undefined, p: ReachParams): { x: number; lo: number; hi: number } {
   const w = p.ledgeWidth;
   let lo = from.x - p.maxSide / 2;
   let hi = from.x + from.w - w + p.maxSide / 2;
@@ -104,5 +104,26 @@ function ledgeX(from: Rect, to: Rect | undefined, p: ReachParams): number {
       hi = Math.min(hi, hi2);
     }
   }
-  return clamp(clamp(p.targetX - w / 2, lo, hi), 0, Math.max(0, p.pageWidth - w));
+  const max = Math.max(0, p.pageWidth - w);
+  return { x: clamp(clamp(p.targetX - w / 2, lo, hi), 0, max), lo: clamp(lo, 0, max), hi: clamp(hi, 0, max) };
+}
+
+/**
+ * The x in [lo, hi] closest to `x` where a ledge at height `y` covers none of
+ * `p.avoid`. Keeps `x` if there is no such place: reachability comes first.
+ */
+function freeX(x: number, y: number, lo: number, hi: number, p: ReachParams): number {
+  const avoid = p.avoid;
+  if (!avoid?.length) return x;
+  const w = p.ledgeWidth;
+  const pad = 4;
+  const hits = avoid.filter((a) => y + p.ledgeHeight + pad > a.y && y - pad < a.y + a.h);
+  const free = (cx: number): boolean => !hits.some((a) => cx < a.x + a.w + pad && cx + w + pad > a.x);
+  if (free(x)) return x;
+  // Candidates: just left or right of each obstacle, nearest first.
+  const cands = hits
+    .flatMap((a) => [a.x - w - pad, a.x + a.w + pad])
+    .filter((c) => c >= Math.min(lo, hi) && c <= Math.max(lo, hi) && free(c))
+    .sort((a, b) => Math.abs(a - x) - Math.abs(b - x));
+  return cands[0] ?? x;
 }

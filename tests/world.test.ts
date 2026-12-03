@@ -70,6 +70,29 @@ describe('buildLedges', () => {
   });
 });
 
+describe('buildLedges avoid', () => {
+  const overlapsAny = (l: { x: number; y: number; w: number; h: number }, rs: { x: number; y: number; w: number; h: number }[]) =>
+    rs.some((r) => l.x < r.x + r.w && l.x + l.w > r.x && l.y < r.y + r.h && l.y + l.h > r.y);
+
+  it('moves a ledge off a block it would cover, when there is room', () => {
+    const ps = [plat(100, 0), plat(100, 200)];
+    const block = { x: 250, y: 60, w: 120, h: 80 };
+    const without = buildLedges(ps, 0, P);
+    expect(overlapsAny(without[0]!, [block])).toBe(true);
+    const ledges = buildLedges(ps, 0, { ...P, avoid: [block] });
+    expect(ledges.length).toBe(without.length);
+    expect(ledges.some((l) => overlapsAny(l, [block]))).toBe(false);
+    expect(allClimbable([...ps, ...ledges], 0)).toBe(true);
+  });
+
+  it('keeps the ledge in place when nowhere is free (reachability first)', () => {
+    const ps = [plat(100, 0), plat(100, 200)];
+    const wall = { x: -500, y: 60, w: 2000, h: 80 };
+    const ledges = buildLedges(ps, 0, { ...P, avoid: [wall] });
+    expect(allClimbable([...ps, ...ledges], 0)).toBe(true);
+  });
+});
+
 describe('mergeLines', () => {
   it('joins the pieces of one visual line of the same block (text split by a link)', () => {
     const merged = mergeLines([
