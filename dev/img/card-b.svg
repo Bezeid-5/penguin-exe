@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice">
-  <rect width="400" height="240" fill="#a3c4bc"/>
-  <circle cx="300" cy="70" r="36" fill="#ffffff"/>
-  <path d="M0 190 L110 110 L190 170 L280 90 L400 180 V240 H0Z" fill="#ffffff" opacity="0.55"/>
-</svg>

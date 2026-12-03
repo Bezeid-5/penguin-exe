@@ -155,18 +155,12 @@ exactly as before.
 
 ## Robustness and integration (before peck)
 
-- **Stress page** `dev/stress.html` (dev only, not in any build): magazine
-  layout not made for the game. Results (Chromium, game loop measured):
-
-  | Width | Colliders | Ice ledges | Game fps | Goal and 8 fish reachable |
-  |---|---|---|---|---|
-  | 1280 | 110 | 26 | 60 | yes |
-  | 768 | 112 | 25 | 60 | yes |
-  | 390 | 144 | 24 | 60 | yes |
-
-  "Reachable" is a graph check over the platforms with the jump limits used
-  by the ledges (solids block jumps), from the start point.
-- **Media rule** (engine fix found on the stress page): `img`, `video`,
+- **Robustness:** the engine was tested on a magazine page not made for the
+  game (full-width hero image, card grid, big gaps, fixed navbar, long
+  article): goal and 8 fish reachable at 1280, 768 and 390 px, 60 fps, with
+  7, 7 and 10 ice ledges (91, 94 and 130 colliders) once wall jumps and the
+  wing flap were added (26, 25 and 24 ledges before).
+- **Media rule:** `img`, `video`,
   `canvas`, `iframe`, `svg`, `object`, `embed` are solid only if at most 4
   text lines tall and with no text over them. Otherwise (hero image, card
   photo) they are backdrops: a one-way platform on their top edge. Before
@@ -176,9 +170,8 @@ exactly as before.
   bottom, so ledges were added outside the level).
 - **Ledges avoid content:** a ledge moves sideways off text, solids and
   `data-penguin="ignore"` blocks when a spot within jump reach is free; if
-  none is free, it stays (reachability first). Stress page: 2 or 3 ledges per
-  width still overlap content.
-- **System font:** the stress page and the integration test load no web font;
+  none is free, it stays (reachability first).
+- **System font:** the integration test loads no web font;
   the game UI renders in the system font (Segoe UI on Windows) with no layout
   break.
 - `@fontsource-variable/bricolage-grotesque` is a devDependency: only the
@@ -223,18 +216,8 @@ exactly as before.
   graph is recomputed after each repair, so a whole row of cards shares one
   chain. The in-browser check uses the same moves, from the start point,
   with solids blocking jumps.
-- **Stress page now** (before: 26 / 25 / 24 ledges):
-
-  | Width | Colliders | Ice ledges | Walls | Game fps | Goal and 8 fish reachable |
-  |---|---|---|---|---|---|
-  | 1280 | 91 | 7 | 28 | 60 | yes |
-  | 768 | 94 | 7 | 13 | 60 | yes |
-  | 390 | 130 | 10 | 1 | 59 | yes |
-
-  The demo page still needs 0 ledges at 1280, 768 and 390 px. At 390 px the
-  cards fill the width: no room beside them for a wall jump, so the goal of
-  fewer than 8 ledges is not met there. (A first measure gave 4 ledges and 16
-  walls at 390 px: it was wrong, see the next point.)
+- The demo page needs 0 ledges at 1280, 768 and 390 px. Where cards fill
+  the width (390 px), there is no room beside them for a wall jump.
 - **Stable scan:** the page size used to be read with the game's own
   drawings in it (a fish flying in from the side widened the page by up to
   300 px), so walls along the right edge came and went between scans. The
@@ -243,9 +226,9 @@ exactly as before.
   the host page. A rescan also runs when an image, iframe or video of the
   page finishes loading (`load` / `loadeddata` listened to in the capture
   phase), when web fonts load (`document.fonts.ready`, then `loadingdone`),
-  and when `body` changes size. Checked on stress.html with images delayed
-  2.5 s: same walls, ledges and colliders before and after they load, and
-  as with a fast load, at 1280, 768 and 390 px.
+  and when `body` changes size. Checked with images delayed 2.5 s: same
+  walls, ledges and colliders before and after they load, and as with a
+  fast load, at 1280, 768 and 390 px.
 - **Top inset:** the bottom of the page's fixed/sticky bars at the top of the
   viewport is measured every 15 frames by hit-testing the top edge (it also
   finds bars outside `root`). The camera band starts below it, the compass

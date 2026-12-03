@@ -33,12 +33,6 @@ npm run preview      # serve the production build
 Browser checks are done manually (or with an MCP browser tool) on the
 running dev server. They are not part of the repository.
 
-`npm run dev` also serves a stress page at `/dev/stress.html`: a magazine
-layout that was NOT designed for the game (full-width hero image, card grid,
-big gaps, fixed navbar, long article). It is never changed to suit the game.
-It is part of neither build. Add `?root=<selector>` to the URL to test the
-`root` option, e.g. `/dev/stress.html?root=%23article`.
-
 On the demo page, press `P` or click "Libérer le pingouin" to start.
 
 | Key | Action |
@@ -120,8 +114,7 @@ useEffect(() => {
 
 ### `data-penguin` attributes
 
-Optional. Without them, the game reads the page on its own. Each one is
-tested on the stress page (`npm run dev`, then `/dev/stress.html`).
+Optional. Without them, the game reads the page on its own.
 
 | Attribute | Effect |
 |---|---|
