@@ -30,6 +30,10 @@ export class Layer {
   readonly overlay: HTMLElement;
   readonly toasts: HTMLElement;
   readonly compass: HTMLElement;
+  /** Touch pad (on-screen controls), under the panels. */
+  readonly pad: HTMLElement;
+  /** Guide and penguin speech bubble. */
+  readonly bubble: HTMLElement;
   readonly announcer: HTMLElement;
 
   constructor(parent: HTMLElement = document.body) {
@@ -45,12 +49,14 @@ export class Layer {
     this.overlay.hidden = true;
     this.toasts = div('toasts');
     this.compass = div('compass-layer');
+    this.pad = div('pad-layer');
+    this.bubble = div('bubble-layer');
     this.announcer = div('sr-only');
     this.announcer.setAttribute('role', 'status');
     this.announcer.setAttribute('aria-live', 'polite');
 
     attach(this.host, this.world);
-    attach(this.uiHost, this.compass, this.toasts, this.hud, this.overlay, this.announcer);
+    attach(this.uiHost, this.compass, this.toasts, this.pad, this.bubble, this.hud, this.overlay, this.announcer);
     parent.append(this.host, this.uiHost);
   }
 
@@ -77,8 +83,12 @@ export class Layer {
    * `null` shrinks it to nothing, to measure the page without it.
    */
   fitPage(size: { width: number; height: number } | null): void {
+    // A page no wider than the viewport: 100% (the exact viewport width).
+    // A px width rounded from scrollWidth can overflow by a fraction of a
+    // pixel and give the host page a horizontal scrollbar.
+    const fits = size !== null && size.width <= document.documentElement.clientWidth;
     Object.assign(this.host.style, {
-      width: size ? `${size.width}px` : '0',
+      width: size ? (fits ? '100%' : `${size.width}px`) : '0',
       height: size ? `${size.height}px` : '0',
       overflow: size ? 'clip' : 'hidden',
     });

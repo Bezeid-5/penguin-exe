@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deepTarget, isEditableTarget, KEYMAP } from '../src/core/input';
+import { deepTarget, Input, isEditableTarget, KEYMAP } from '../src/core/input';
 
 // Plain objects stand in for DOM elements: the check is duck-typed on purpose,
 // so it also works across realms (iframes) and in this Node test environment.
@@ -46,5 +46,33 @@ describe('KEYMAP', () => {
     expect(KEYMAP.ArrowLeft).toBe(KEYMAP.KeyA);
     expect(KEYMAP.ArrowRight).toBe(KEYMAP.KeyD);
     expect(KEYMAP.Space).toBe('jump');
+  });
+});
+
+describe('three commands and virtual input', () => {
+  it('maps M to sound and no longer maps F', () => {
+    expect(KEYMAP.KeyM).toBe('sound');
+    expect(KEYMAP.KeyF).toBeUndefined();
+  });
+
+  it('virtual press/release behaves like a key', () => {
+    const i = new Input();
+    i.press('jump');
+    expect(i.isDown('jump')).toBe(true);
+    expect(i.wasPressed('jump')).toBe(true);
+    i.endStep();
+    i.press('jump'); // still held: not a new press
+    expect(i.wasPressed('jump')).toBe(false);
+    i.release('jump');
+    expect(i.isDown('jump')).toBe(false);
+  });
+
+  it('releaseAll clears held and pressed actions', () => {
+    const i = new Input();
+    i.press('left');
+    i.press('jump');
+    i.releaseAll();
+    expect(i.isDown('left')).toBe(false);
+    expect(i.wasPressed('jump')).toBe(false);
   });
 });

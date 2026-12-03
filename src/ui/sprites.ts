@@ -16,14 +16,16 @@ export const PENGUIN_SVG = `<svg viewBox="0 0 44 54" aria-hidden="true" focusabl
     <path d="M22 3C35 3 39 17 39 31C39 43 32 49 22 49C12 49 5 43 5 31C5 17 9 3 22 3Z" fill="#22355E"/>
     <path d="M22 17C31 17 33 26 33 33C33 41 28 45 22 45C16 45 11 41 11 33C11 26 13 17 22 17Z" fill="#FFFFFF"/>
     <path d="M8 22C16 25 28 25 36 22L36 27C28 30 16 30 8 27Z" fill="#6EE7B7"/>
-    <path d="M27 27L33 38L28 39L24 28Z" fill="#6EE7B7"/>
+    <path class="scarf-tail" d="M27 27L33 38L28 39L24 28Z" fill="#6EE7B7"/>
     <path d="M25 15L36 17.5L25 20.5Z" fill="#FF9F1C"/>
   </g>
-  <circle cx="17" cy="11.5" r="3.6" fill="#fff"/>
-  <circle cx="27" cy="11.5" r="3.9" fill="#fff"/>
-  <circle cx="18.2" cy="12" r="1.9" fill="${INK}"/>
-  <circle cx="28.4" cy="12" r="2.1" fill="${INK}"/>
-  <circle cx="28.9" cy="11.2" r="0.7" fill="#fff"/>
+  <g class="eyes">
+    <circle cx="17" cy="11.5" r="3.6" fill="#fff"/>
+    <circle cx="27" cy="11.5" r="3.9" fill="#fff"/>
+    <circle cx="18.2" cy="12" r="1.9" fill="${INK}"/>
+    <circle cx="28.4" cy="12" r="2.1" fill="${INK}"/>
+    <circle cx="28.9" cy="11.2" r="0.7" fill="#fff"/>
+  </g>
   <ellipse cx="13" cy="19" rx="2.2" ry="1.3" fill="#FF8FAB" opacity="0.8"/>
 </svg>`;
 

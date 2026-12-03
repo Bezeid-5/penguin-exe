@@ -17,8 +17,8 @@ export type Action =
   | 'down'
   | 'jump'
   | 'act'
-  | 'peck'
   | 'xray'
+  | 'sound'
   | 'pause'
   | 'restart'
   | 'confirm'
@@ -35,8 +35,8 @@ export const KEYMAP: Readonly<Record<string, Action>> = {
   KeyS: 'down',
   Space: 'jump',
   KeyE: 'act',
-  KeyF: 'peck',
   KeyX: 'xray',
+  KeyM: 'sound',
   Escape: 'pause',
   KeyR: 'restart',
   Enter: 'confirm',
@@ -68,6 +68,8 @@ export class Input {
   private readonly down = new Set<Action>();
   private readonly pressed = new Set<Action>();
   private enabled = false;
+  /** Called on every game key press: the touch pad hides when the keyboard is used. */
+  onKey?: () => void;
 
   /**
    * @param ignore Targets whose keys stay native, e.g. the game's own panel
@@ -101,6 +103,21 @@ export class Input {
     return this.pressed.has(action);
   }
 
+  /** Virtual input (touch pad): same as a key going down. */
+  press(action: Action): void {
+    if (!this.down.has(action)) this.pressed.add(action);
+    this.down.add(action);
+  }
+
+  /** Virtual input (touch pad): same as a key going up. */
+  release(action: Action): void {
+    this.down.delete(action);
+  }
+
+  releaseAll(): void {
+    this.clear();
+  }
+
   /** Call once per fixed step, after the game has read the input. */
   endStep(): void {
     this.pressed.clear();
@@ -112,6 +129,7 @@ export class Input {
     const target = deepTarget(event);
     if (isEditableTarget(target) || this.ignore(target)) return;
     event.preventDefault();
+    this.onKey?.();
     if (!event.repeat && !this.down.has(action)) this.pressed.add(action);
     this.down.add(action);
   };

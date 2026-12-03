@@ -3,7 +3,7 @@
  * landing, sparkles when a fish is caught, a ring for portals. Each effect
  * removes itself; with reduced motion, nothing is drawn.
  */
-export type FxKind = 'snow' | 'sparkle' | 'warp' | 'debris';
+export type FxKind = 'snow' | 'sparkle' | 'warp' | 'debris' | 'confetti';
 
 export class Fx {
   private readonly reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -17,6 +17,18 @@ export class Fx {
     root.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
     if (kind === 'warp') {
       root.append(document.createElement('i'));
+    } else if (kind === 'confetti') {
+      // Win: snow and ice confetti in a wide upward fan, falling slowly.
+      for (let i = 0; i < 28; i++) {
+        const p = document.createElement('i');
+        const angle = Math.PI * (1.08 + (0.84 * i) / 27);
+        const dist = 70 + ((i * 37) % 90);
+        p.style.setProperty('--dx', `${(Math.cos(angle) * dist).toFixed(1)}px`);
+        p.style.setProperty('--dy', `${(Math.sin(angle) * dist * 0.9).toFixed(1)}px`);
+        p.style.animationDelay = `${(i % 5) * 40}ms`;
+        p.dataset.c = String(i % 4);
+        root.append(p);
+      }
     } else {
       const n = kind === 'sparkle' ? 8 : 6;
       for (let i = 0; i < n; i++) {
@@ -33,6 +45,6 @@ export class Fx {
       }
     }
     this.container.append(root);
-    window.setTimeout(() => root.remove(), 700);
+    window.setTimeout(() => root.remove(), kind === 'confetti' ? 1700 : 700);
   }
 }

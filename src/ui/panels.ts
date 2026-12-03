@@ -1,48 +1,68 @@
+import { tipText, type TipId } from './guide';
 import { FISH_SVG, FLAG_SVG, PENGUIN_SVG } from './sprites';
 
 /**
- * Centre-screen panels (French): start screen with the rules, help, pause and
- * win. Buttons work with the mouse and with Tab + Enter; each action also has
- * a key, shown on the button.
+ * Centre-screen panels (French): story intro, pause menu with the help card,
+ * and the win screen. Buttons work with touch, the mouse and Tab + Enter; on
+ * a keyboard each action also has a key, shown on the button.
  */
 export interface PanelAction {
   label: string;
-  /** Key shown on the button, e.g. "Entrée". */
+  /** Key shown on the button, e.g. "Entrée"; empty for none. */
   key: string;
   primary?: boolean;
   run: () => void;
 }
 
-const CONTROLS: [string[], string][] = [
+/** The three commands, then the extras, for a keyboard. */
+const KEYS: [string[], string][] = [
   [['←', '→'], 'Se déplacer'],
-  [['Espace'], 'Sauter (maintenir pour sauter plus haut)'],
-  [['Espace'], 'En l’air : battre des ailes, une fois'],
-  [['Espace'], 'Contre le bord d’un bloc : saut mural'],
-  [['↓'], 'Descendre à travers une ligne'],
-  [['↑'], 'Grimper le long d’une liste'],
-  [['E'], 'Entrer dans un lien'],
-  [['F'], 'Picorer un mot'],
-  [['X'], 'Voir la page en rayons X'],
+  [['Espace'], 'Sauter. En l’air : battre des ailes. Contre un bloc : saut mural.'],
+  [['E'], 'Agir : entrer dans un lien, ou picorer un mot.'],
+];
+const KEY_EXTRAS: [string[], string][] = [
+  [['↑', '↓'], 'Monter une liste, descendre d’une ligne'],
   [['Échap'], 'Pause'],
+  [['M'], 'Son'],
+];
+/** The same for the touch pad. */
+const TOUCH: [string, string][] = [
+  ['Stick', 'Se déplacer. Vers le haut ou le bas : monter une liste, descendre d’une ligne.'],
+  ['Saut', 'Sauter. En l’air : battre des ailes. Contre un bloc : saut mural.'],
+  ['Agir', 'Apparaît sur un lien (portail) ou près d’un mot (picorer).'],
 ];
 
-export function rulesHtml(fishTotal: number): string {
-  const controls = CONTROLS.map(
-    ([keys, what]) => `<div><dt>${keys.map((k) => `<kbd>${k}</kbd>`).join('')}</dt><dd>${what}</dd></div>`,
-  ).join('');
+/** Help card: the three commands for this device, plus the tips already seen. */
+export function helpHtml(touch: boolean, tips: readonly TipId[]): string {
+  const rows = touch
+    ? TOUCH.map(([what, how]) => `<div><dt><span class="pad-chip">${what}</span></dt><dd>${how}</dd></div>`)
+    : [...KEYS, ...KEY_EXTRAS].map(
+        ([keys, what]) => `<div><dt>${keys.map((k) => `<kbd>${k}</kbd>`).join('')}</dt><dd>${what}</dd></div>`,
+      );
+  const tipList = tips.length
+    ? `<h3>Astuces</h3><ul class="tips">${tips.map((t) => `<li>${tipText(t, touch)}</li>`).join('')}</ul>`
+    : '';
+  return `<dl class="controls">${rows.join('')}</dl>${tipList}`;
+}
+
+/** Goal reminder with the sprites, for the help card. */
+export function goalHtml(fishTotal: number): string {
   return `
     <ol class="steps">
-      <li><span class="step-icon">${FISH_SVG}</span><span>Trouve les ${fishTotal} poissons cachés entre les mots.</span></li>
-      <li><span class="step-icon">${PENGUIN_SVG}</span><span>Grimpe de ligne en ligne jusqu’au grand titre, en haut de la page.</span></li>
+      <li><span class="step-icon">${FISH_SVG}</span><span>Mange les ${fishTotal} poissons cachés entre les mots.</span></li>
+      <li><span class="step-icon">${PENGUIN_SVG}</span><span>Grimpe de ligne en ligne jusqu’au grand titre.</span></li>
       <li><span class="step-icon">${FLAG_SVG}</span><span>Pose-toi sur le titre pour planter le drapeau.</span></li>
-    </ol>
-    <dl class="controls">${controls}</dl>`;
+    </ol>`;
 }
 
 export class Panels {
   private current: string | null = null;
 
-  constructor(private readonly overlay: HTMLElement) {}
+  constructor(
+    private readonly overlay: HTMLElement,
+    /** Called on every button press (click sound). */
+    private readonly onPress?: () => void,
+  ) {}
 
   get open(): string | null {
     return this.current;
@@ -61,8 +81,11 @@ export class Panels {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = a.primary ? 'btn btn-primary' : 'btn';
-      b.innerHTML = `<span>${a.label}</span><kbd>${a.key}</kbd>`;
-      b.addEventListener('click', () => a.run());
+      b.innerHTML = `<span>${a.label}</span>${a.key ? `<kbd>${a.key}</kbd>` : ''}`;
+      b.addEventListener('click', () => {
+        this.onPress?.();
+        a.run();
+      });
       row.append(b);
     }
     panel.append(row);

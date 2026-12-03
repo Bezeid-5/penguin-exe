@@ -242,6 +242,39 @@ exactly as before.
   cover text moves to another free word. Checked: 0 overlaps over 256 fish
   (8 games × 4 page/width pairs).
 
+## Touch, guide, story and sound
+
+Spec: `docs/superpowers/specs/2026-12-03-jeu-tactile-guide-design.md`.
+
+- **Three commands:** move, jump, act. Wing flap and wall jump are the jump
+  button in the air; `E` (Action) takes a link's portal or pecks a word
+  (`F` is gone). X-ray, help, restart and sound are in the pause menu; `X`,
+  `R`, `H`, `M` stay as shortcuts.
+- **Touch pad** (`src/core/touch.ts` logic, `src/ui/touchpad.ts` DOM): a
+  stick that appears under the left thumb, a Jump button, and an Action
+  button shown only when there is something to do. It feeds the same `Input`
+  as the keyboard (`press` / `release`), one entry per finger, so fingers can
+  be lifted in any order and a cancelled touch releases its actions. Shown on
+  coarse pointers or at the first touch, hidden at the first game key. The
+  camera keeps the penguin above the pad; the HUD and messages move to the
+  top while it is shown.
+- **Guide** (`src/ui/guide.ts`): four steps on the first game (move, jump,
+  eat a fish, climb), each done by doing it, in a bubble next to the penguin;
+  the control to use pulses on the pad. Tips once per game: first link,
+  first list, first block side, stuck for 10 s. Skippable, replayable.
+- **Story** (`src/ui/story.ts`): three intro cards (pingouin.exe escapes and
+  lands at the bottom of the page), lines from the penguin at key moments,
+  "Page conquise !" at the end with confetti and frost running down the page.
+- **Sound** (`src/audio/sound.ts`): synthesized with Web Audio, no files.
+  Starts after a gesture; silent and error-free without Web Audio; paused
+  with the game and when the tab is hidden.
+- **Look:** the penguin blinks, its scarf flutters, it hops after a fish;
+  fish catch the light; the HUD counter swallows each fish. All off with
+  reduced motion.
+- **Fix:** the world layer sized in px could overflow the page by a fraction
+  of a pixel and give it a horizontal scrollbar during play. It is now
+  `100%` wide when the page is not wider than the viewport.
+
 ## Architecture
 
 - `src/index.ts`: public API (`start`, `stop`, `toggle`, `isRunning`,

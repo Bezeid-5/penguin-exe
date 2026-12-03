@@ -1,3 +1,8 @@
+import { spawnPoint, type Spawn } from '../world/spawn';
+import { Bubble, Guide, guideText, tipText, type GuideEvent, type TipId } from '../ui/guide';
+import { Sound } from '../audio/sound';
+import { TouchPad } from '../ui/touchpad';
+import { actKind, type ActKind } from '../mechanics/act';
 import { FISH_COUNT, flapVelocity, jumpVelocity, PHYS, reachUp, REACH_SIDE, WALL_MIN_HEIGHT } from '../config';
 import type { Input } from '../core/input';
 import { PenguinSprite, type Anim } from '../entities/penguin';
@@ -10,10 +15,11 @@ import { KEY_BOUNDS, KEY_LEDGE, moveBody, type Body, type Collider } from '../ph
 import { Compass } from '../ui/compass';
 import { Fx } from '../ui/fx';
 import { formatTime, Hud } from '../ui/hud';
-import { Panels, rulesHtml } from '../ui/panels';
+import { goalHtml, helpHtml, Panels, type PanelAction } from '../ui/panels';
+import { ENDING, SAYINGS, STORY, STORY_TITLES } from '../ui/story';
 import { Toasts } from '../ui/toasts';
 import type { Layer } from '../ui/layer';
-import { FLAG_SVG } from '../ui/sprites';
+import { FISH_SVG, FLAG_SVG, PENGUIN_SVG } from '../ui/sprites';
 import { buildLedges } from '../world/reach';
 import { scanPage, type Ladder, type Portal, type ScanResult } from '../world/scanner';
 
@@ -108,9 +114,29 @@ export class Game {
   private readonly panels: Panels;
   private readonly toasts: Toasts;
   private readonly compass: Compass;
+  private readonly pad: TouchPad;
+  readonly sound = new Sound();
+  private readonly guide = new Guide();
+  /** Intro card on screen. */
+  private introCard = 0;
+  /** What the penguin already said in this game. */
+  private readonly said = new Set<string>();
+  private readonly bubble: Bubble;
+  /** Distance walked on the ground (guide step "move"). */
+  private walked = 0;
+  /** Highest point reached (lowest y) and time since it improved (tip "stuck"). */
+  private bestY = Infinity;
+  private stuckTime = 0;
+  /** Portal the hint text was written for (rewritten when the pad shows or hides). */
+  private portalHintFor: PortalGate | null = null;
   private readonly pecks: Pecks;
   /** Time left in the peck animation (s). */
   private peckTimer = 0;
+  /** Time left in the happy hop after a fish (s). */
+  private joyTimer = 0;
+  /** A word is in reach of the beak (refreshed every few frames). */
+  private wordNear = false;
+  private actFrames = 0;
   private readonly flag: HTMLElement;
   private readonly xray: XRay;
   private readonly watcher: LayoutWatcher;
@@ -143,10 +169,36 @@ export class Game {
     this.xray = new XRay(layer.addWorldLayer('xray-layer'));
     this.fx = new Fx(this.fxLayer);
     this.pecks = new Pecks(peckLayer, this.fx);
-    this.hud = new Hud(layer.hud);
-    this.panels = new Panels(layer.overlay);
+    this.hud = new Hud(layer.hud, {
+      onPause: () => {
+        if (this.state === 'running') this.showPause();
+        else if (this.state === 'paused') this.resume();
+      },
+      onSound: () => this.toggleSound(),
+    });
+    this.panels = new Panels(layer.overlay, () => this.sound.play('ui'));
     this.toasts = new Toasts(layer.toasts, (m) => layer.announce(m));
     this.compass = new Compass(layer.compass);
+    this.pad = new TouchPad(layer.pad, input);
+    this.bubble = new Bubble(layer.bubble, () => {
+      this.guide.skip();
+      this.showGuideStep();
+      this.layer.announce('Guide passé.');
+    });
+    this.pad.onVisibility = (on) => {
+      this.portalHintFor = null;
+      if (this.bubble.kind === 'guide') this.showGuideStep();
+      // With the pad on screen, the HUD and messages move to the top.
+      this.layer.uiHost.dataset.pad = on ? 'on' : 'off';
+      this.hud.invalidate();
+    };
+    this.pad.attach();
+    // Audio may only start after a gesture: the start click/key usually is
+    // one; if the game was started by script, the first touch or key is.
+    this.sound.unlock();
+    window.addEventListener('pointerdown', this.unlockSound, true);
+    window.addEventListener('keydown', this.unlockSound, true);
+    document.addEventListener('visibilitychange', this.onVisibility);
 
     this.rescan();
     this.reset(true);
@@ -155,6 +207,27 @@ export class Game {
 
   destroy(): void {
     this.watcher.disconnect();
+    this.pad.detach();
+    window.removeEventListener('pointerdown', this.unlockSound, true);
+    window.removeEventListener('keydown', this.unlockSound, true);
+    document.removeEventListener('visibilitychange', this.onVisibility);
+    this.sound.close();
+  }
+
+  private readonly unlockSound = (): void => this.sound.unlock();
+
+  private readonly onVisibility = (): void => {
+    if (document.hidden || this.state === 'paused') this.sound.suspend();
+    else this.sound.resume();
+  };
+
+  /** Sound on/off, with a short message; `refresh` re-draws the pause menu. */
+  toggleSound(refresh = false): void {
+    const muted = this.sound.toggle();
+    if (!muted) this.sound.play('ui');
+    this.toasts.show(muted ? 'Son coupé.' : 'Son activé.', 'info', 1400);
+    this.syncHud();
+    if (refresh && this.state === 'paused') this.showPause();
   }
 
   // ---------------------------------------------------------------- state
@@ -168,6 +241,9 @@ export class Game {
     this.freeze.render(this.colliders);
     this.seconds = 0;
     this.flagReady = false;
+    this.bestY = Infinity;
+    this.stuckTime = 0;
+    this.said.clear();
     this.spawn();
     this.toasts.clear();
     this.compass.hide();
@@ -183,45 +259,125 @@ export class Game {
 
   // ---------------------------------------------------------------- panels
 
-  private showIntro(): void {
+  /** Story intro: three cards, "Passer" always there. */
+  private showIntro(card = 0): void {
     this.setState('intro');
-    this.panels.show('intro', 'Le pingouin a pris la page', rulesHtml(this.fish.total), [
-      { label: 'Jouer', key: 'Entrée', primary: true, run: () => this.resume() },
-      { label: 'Quitter', key: 'P', run: () => this.options.onQuit() },
-    ]);
-    this.layer.announce(
-      `Le pingouin a pris la page. Trouve les ${this.fish.total} poissons cachés dans le texte, puis grimpe jusqu’au titre pour planter le drapeau. Entrée pour jouer.`,
-    );
+    this.introCard = card;
+    const last = card === STORY.length - 1;
+    const art = [PENGUIN_SVG, FISH_SVG, FLAG_SVG][card] ?? PENGUIN_SVG;
+    const dots = STORY.map((_, i) => `<i class="${i === card ? 'on' : ''}"></i>`).join('');
+    const body = `
+      <div class="story-art" data-card="${card}">${art}</div>
+      <p class="story-text">${STORY[card]}</p>
+      <div class="story-dots" aria-hidden="true">${dots}</div>`;
+    const actions: PanelAction[] = last
+      ? [
+          { label: 'Jouer', key: 'Entrée', primary: true, run: () => this.resume() },
+          { label: 'Quitter', key: 'P', run: () => this.options.onQuit() },
+        ]
+      : [
+          { label: 'Suivant', key: 'Entrée', primary: true, run: () => this.showIntro(card + 1) },
+          { label: 'Passer', key: 'Échap', run: () => this.resume() },
+        ];
+    this.panels.show('intro', STORY_TITLES[card] ?? '', body, actions);
+    this.layer.announce(`${STORY[card]} ${last ? 'Entrée pour jouer.' : 'Entrée pour la suite, Échap pour passer.'}`);
   }
 
-  private showPause(help: boolean): void {
+  /** Pause menu, with the help card for this device. */
+  private showPause(): void {
     this.setState('paused');
-    if (help) {
-      this.panels.show('help', 'Comment jouer', rulesHtml(this.fish.total), [
-        { label: 'Reprendre', key: 'Entrée', primary: true, run: () => this.resume() },
-      ]);
-    } else {
-      this.panels.show('pause', 'Pause', '<p class="lead">Le pingouin attend sur la page.</p>', [
+    const xray = this.layer.host.dataset.xray === 'true';
+    this.panels.show(
+      'pause',
+      'Pause',
+      `<p class="lead">Le pingouin attend sur la page.</p>
+       ${goalHtml(this.fish.total)}
+       ${helpHtml(this.pad.visible, this.guide.seenTips())}`,
+      [
         { label: 'Reprendre', key: 'Échap', primary: true, run: () => this.resume() },
+        {
+          label: 'Revoir le guide',
+          key: '',
+          run: () => {
+            this.guide.start(true);
+            this.resume();
+            this.showGuideStep();
+          },
+        },
+        { label: xray ? 'Rayons X : oui' : 'Rayons X', key: 'X', run: () => this.toggleXray(true) },
+        { label: this.sound.muted ? 'Son : coupé' : 'Son : activé', key: 'M', run: () => this.toggleSound(true) },
         { label: 'Recommencer', key: 'R', run: () => this.reset() },
-        { label: 'Aide', key: 'H', run: () => this.showPause(true) },
         { label: 'Quitter', key: 'P', run: () => this.options.onQuit() },
-      ]);
-    }
-    this.layer.announce(help ? 'Aide. Entrée pour reprendre.' : 'Jeu en pause. Échap pour reprendre.');
+      ],
+    );
+    this.layer.announce('Jeu en pause. Échap pour reprendre.');
+  }
+
+  /** X-ray view on/off; `refresh` re-draws the pause menu (its label changes). */
+  private toggleXray(refresh = false): void {
+    const on = this.xray.toggle();
+    this.renderXray();
+    this.layer.host.dataset.xray = String(on);
+    this.layer.announce(on ? 'Rayons X activés : la page montre ses éléments de jeu.' : 'Rayons X désactivés.');
+    if (refresh && this.state === 'paused') this.showPause();
+  }
+
+  /** The penguin says something, once per game per id, if the bubble is free. */
+  private say(id: string, text: string): void {
+    if (this.said.has(id)) return;
+    this.said.add(id);
+    if (this.bubble.kind === 'guide') return;
+    this.bubble.show(text, 'say', 2500);
   }
 
   private resume(): void {
     const first = this.state === 'intro';
     this.panels.hide();
     this.setState('running');
-    if (first) this.toasts.show('Monte vers le haut de la page : les poissons sont dans le texte.', 'info', 4000);
+    if (first) {
+      this.guide.start();
+      if (this.guide.active) this.showGuideStep();
+      else this.toasts.show('Monte vers le haut de la page : les poissons sont dans le texte.', 'info', 4000);
+    }
+  }
+
+  // ---------------------------------------------------------------- guide
+
+  /** Shows the current guide step (or clears the guide bubble when it is over). */
+  private showGuideStep(): void {
+    const step = this.guide.step;
+    if (!step) {
+      if (this.bubble.kind === 'guide') this.bubble.hide();
+      this.pad.pulse(null);
+      return;
+    }
+    const text = guideText(step, this.pad.visible);
+    this.bubble.show(text, 'guide');
+    this.layer.announce(text);
+    this.pad.pulse(step === 'move' ? 'stick' : step === 'jump' ? 'jump' : null);
+  }
+
+  private guideEvent(e: GuideEvent): void {
+    if (!this.guide.on(e)) return;
+    this.sound.play('step');
+    this.showGuideStep();
+  }
+
+  /** A tip, once per game: in the bubble if it is free, else as a message. */
+  private tip(id: TipId): void {
+    if (!this.guide.tip(id)) return;
+    const text = tipText(id, this.pad.visible);
+    if (this.bubble.kind === 'guide') this.toasts.show(text, 'info', 4000);
+    else this.bubble.show(text, 'tip', 4000);
+    this.layer.announce(text);
   }
 
   setState(state: GameState): void {
     this.state = state;
     this.layer.host.dataset.state = state;
     this.layer.uiHost.dataset.state = state;
+    if (state === 'paused') this.sound.suspend();
+    else if (!document.hidden) this.sound.resume();
     this.syncHud();
     document.dispatchEvent(new CustomEvent('penguin-exe:state', { detail: state }));
   }
@@ -231,9 +387,8 @@ export class Game {
    * block). The game is a climb from there up to the goal.
    */
   private spawn(): void {
-    const start = this.startPlatform();
-    const x = start ? start.x + Math.min(start.w * 0.1, 40) : window.scrollX + 40;
-    const y = (start ? start.y : this.scan.floorY) - this.H * 1.5;
+    // A free spot on the start platform (never inside a block).
+    const { x, y } = this.spawnSpot();
     this.body.x = x;
     this.body.y = y;
     this.body.vx = 0;
@@ -340,15 +495,19 @@ export class Game {
    * the bottom.
    */
   private startPlatform(): Collider | undefined {
+    return this.spawnSpot().platform as Collider | undefined;
+  }
+
+  /** Start point: lowest element above the HUD's clearance, where the body fits. */
+  private spawnSpot(): Spawn {
     const limit = Math.min(this.scan.floorY, this.scan.pageHeight - START_CLEARANCE);
-    let best: Collider | undefined;
-    let lowest: Collider | undefined;
-    for (const c of this.colliders) {
-      if (c.key < 0 || c.key === this.scan.goalKey) continue;
-      if (!lowest || c.y > lowest.y) lowest = c;
-      if (c.y <= limit && (!best || c.y > best.y)) best = c;
-    }
-    return best ?? lowest;
+    const own = this.colliders.filter((c) => c.key >= 0 && c.key !== this.scan.goalKey);
+    const solids = this.colliders.filter((c) => c.kind === 'solid' && c.key >= 0);
+    const box = { w: this.body.w || this.H * PHYS.aspect, h: this.body.h || this.H };
+    const spot = spawnPoint(own, solids, box, limit);
+    if (spot.platform) return spot;
+    // No element at all: the page's floor.
+    return { x: window.scrollX + 40, y: this.scan.floorY - box.h - 1, platform: undefined };
   }
 
   private goalElement(): Element | undefined {
@@ -443,26 +602,25 @@ export class Game {
       this.reset();
       return;
     }
-    if (input.wasPressed('xray')) {
-      const on = this.xray.toggle();
-      this.renderXray();
-      this.layer.host.dataset.xray = String(on);
-      this.layer.announce(on ? 'Rayons X activés : la page montre ses éléments de jeu.' : 'Rayons X désactivés.');
-    }
+    if (input.wasPressed('sound')) this.toggleSound(true);
+    if (input.wasPressed('xray')) this.toggleXray(true);
     switch (this.state) {
       case 'intro':
-        if (input.wasPressed('confirm') || input.wasPressed('jump')) this.resume();
+        if (input.wasPressed('pause')) this.resume();
+        else if (input.wasPressed('confirm') || input.wasPressed('jump')) {
+          if (this.introCard < STORY.length - 1) this.showIntro(this.introCard + 1);
+          else this.resume();
+        }
         return;
       case 'paused':
-        if (input.wasPressed('pause') || input.wasPressed('confirm')) this.resume();
-        else if (input.wasPressed('help')) this.showPause(this.panels.open !== 'help');
+        if (input.wasPressed('pause') || input.wasPressed('confirm') || input.wasPressed('help')) this.resume();
         return;
       case 'won':
         if (input.wasPressed('confirm')) this.reset();
         return;
       case 'running':
         if (input.wasPressed('pause') || input.wasPressed('help')) {
-          this.showPause(input.wasPressed('help'));
+          this.showPause();
           return;
         }
     }
@@ -479,14 +637,30 @@ export class Game {
     this.stepPortals(dt);
     this.peckTimer = Math.max(0, this.peckTimer - dt);
     this.flapTimer = Math.max(0, this.flapTimer - dt);
-    if (input.wasPressed('peck') && !this.climbing) this.peck();
+    this.joyTimer = Math.max(0, this.joyTimer - dt);
+    if (--this.actFrames <= 0) {
+      this.actFrames = 6;
+      this.wordNear = !this.climbing && this.pecks.canPeck(this.peckPoints());
+    }
+    if (input.wasPressed('act')) {
+      const kind = this.currentAct();
+      if (kind === 'portal' && this.atPortal && this.portalCooldown === 0) this.warp(this.atPortal);
+      else if (kind === 'peck' || (kind === null && !this.climbing)) this.peck();
+    }
 
     // Fish.
     if (this.fish.collect(this.spriteRect()) > 0) {
       this.fx.burst(b.x + b.w / 2, b.y + this.H * 0.3, 'sparkle');
+      this.sound.play('fish');
+      this.hud.gulp();
+      this.joyTimer = 0.4;
+      this.guideEvent('fish');
+      if (this.fish.collected === 1 && this.fish.total > 1) this.say('firstFish', SAYINGS.firstFish(this.fish.total - 1));
       if (this.fish.collected === this.fish.total && !this.flagReady) {
         this.flagReady = true;
         this.updateFlag();
+        this.guideEvent('allFish');
+        this.say('lastFish', SAYINGS.lastFish);
         this.toasts.show('Tous les poissons sont trouvés. Grimpe jusqu’au titre pour planter le drapeau.', 'good', 4200);
       } else {
         const left = this.fish.total - this.fish.collected;
@@ -494,9 +668,22 @@ export class Game {
       }
     }
 
+    // Guide: "move" is done after a few steps on the ground.
+    if (this.ground) {
+      this.walked += Math.abs(b.x - this.prev.x);
+      if (this.walked > this.H * 1.5) this.guideEvent('moved');
+    }
+    // Tip: no new height reached for 10 s.
+    if (b.y < this.bestY - this.H) {
+      this.bestY = b.y;
+      this.stuckTime = 0;
+    } else if ((this.stuckTime += dt) > 10) {
+      this.tip('stuck');
+    }
+
     // First-time tips, next to where they are needed.
     if (!this.climbing && this.ladderHere()) {
-      this.toasts.once('ladder', 'Une liste sert d’échelle : ↑ pour grimper, Espace pour sauter.', 'info', 4000);
+      this.tip('ladder');
     }
 
     // Win: every fish found, standing on the goal.
@@ -529,6 +716,7 @@ export class Game {
 
     // Walls: holding toward the side of a block while in the air clings to it.
     const touch = this.ground ? null : this.wallTouch(dir);
+    if (touch) this.tip('wall');
     this.clinging = touch !== null && b.vy >= 0;
     if (touch) {
       this.lastWall = touch;
@@ -546,6 +734,8 @@ export class Game {
     if (this.ground) this.flaps = 1;
     if (this.jumpBuffer > 0 && this.coyote > 0) {
       b.vy = -jumpVelocity(H);
+      this.sound.play('jump');
+      this.guideEvent('jumped');
       this.jumpBuffer = 0;
       this.coyote = 0;
       this.ground = null;
@@ -576,10 +766,14 @@ export class Game {
     const res = moveBody(b, dt, this.colliders, this.dropIgnore);
     this.ground = res.ground;
     if (!this.ground) this.catchWall(prevX, dir);
-    if (wasAir && this.ground && fallSpeed > H * 12) this.fx.burst(b.x + b.w / 2, b.y + b.h, 'snow');
+    if (wasAir && this.ground && fallSpeed > H * 12) {
+      this.fx.burst(b.x + b.w / 2, b.y + b.h, 'snow');
+      this.sound.play('land');
+    }
 
     if (this.ground && this.freeze.freeze(this.ground.key)) {
       this.freeze.render(this.colliders);
+      this.sound.play('freeze');
     }
   }
 
@@ -652,7 +846,7 @@ export class Game {
     this.lastWall = null;
     this.clinging = false;
     this.fx.burst(w.x, b.y + b.h * 0.6, 'snow');
-    this.toasts.once('walljump', 'Saut mural : contre le bord d’un bloc, saute pour rebondir plus haut.', 'info', 3600);
+    this.sound.play('wall');
   }
 
   private flap(): void {
@@ -661,6 +855,7 @@ export class Game {
     this.flaps--;
     this.flapTimer = 0.3;
     this.fx.burst(b.x + b.w / 2, b.y + b.h, 'snow');
+    this.sound.play('flap');
   }
 
   // ---------------------------------------------------------------- ladders
@@ -747,18 +942,30 @@ export class Game {
 
   // ---------------------------------------------------------------- peck
 
-  /** Pecks the word in front of the beak, else the word under the feet. Visual only. */
-  private peck(): void {
-    this.peckTimer = 0.22;
+  /** What the Action button does right now (portal, peck, or nothing). */
+  currentAct(): ActKind {
+    return actKind(this.atPortal !== null, this.climbing !== null, this.wordNear);
+  }
+
+  /** Where the beak looks for a word: in front of it, then under the feet. */
+  private peckPoints(): { x: number; y: number }[] {
     const s = this.spriteRect();
     const beakX = this.facing > 0 ? s.x + s.w + this.H * 0.12 : s.x - this.H * 0.12;
     const cx = s.x + s.w / 2;
     const feet = s.y + s.h;
-    const word = this.pecks.peck([
+    return [
       { x: beakX, y: s.y + this.H * 0.35 },
       { x: beakX, y: s.y + this.H * 0.7 },
       { x: cx + this.facing * s.w * 0.3, y: feet + 4 },
-    ]);
+    ];
+  }
+
+  /** Pecks the word in front of the beak, else the word under the feet. Visual only. */
+  private peck(): void {
+    this.peckTimer = 0.22;
+    this.sound.play('peck');
+    // With no word in reach, Pecks shows a puff of snow (the key did something).
+    const word = this.pecks.peck(this.peckPoints());
     if (word) {
       this.toasts.once('peck', 'Le pingouin picore les mots : seul le jeu les voit abîmés.', 'info', 3600);
       this.layer.announce(`Picoré : « ${word} ».`);
@@ -795,20 +1002,26 @@ export class Game {
     if (here !== this.atPortal) {
       this.atPortal = here;
       if (here) {
-        const r = here.rects[0]!;
-        this.portalHint.innerHTML = `<kbd>E</kbd> Entrer dans le lien`;
-        this.portalHint.style.transform = `translate3d(${r.x}px, ${r.y - this.H - 34}px, 0)`;
-        this.toasts.once('portal', 'Ce lien est un portail : E pour y entrer.', 'portal', 3600);
-        this.layer.announce(`Lien vers ${here.hash}. Appuie sur E pour y aller.`);
+        const key = this.pad.visible ? 'Portail' : 'E';
+        this.tip('link');
+        this.layer.announce(`Lien vers ${here.hash}. Appuie sur ${key} pour y aller.`);
       }
       this.portalHint.hidden = !here;
     }
-
-    if (here && this.input.wasPressed('act') && this.portalCooldown === 0) this.warp(here);
+    if (here && here !== this.portalHintFor) {
+      const r = here.rects[0]!;
+      const key = this.pad.visible ? '<kbd>Portail</kbd>' : '<kbd>E</kbd>';
+      this.portalHint.innerHTML = `${key} Entrer dans le lien`;
+      this.portalHint.style.transform = `translate3d(${r.x}px, ${r.y - this.H - 34}px, 0)`;
+    }
+    this.portalHintFor = here;
+    this.pad.setAct(this.currentAct());
   }
 
   private warp(p: PortalGate): void {
     const b = this.body;
+    this.sound.play('portal');
+    this.say('firstPortal', SAYINGS.firstPortal);
     this.fx.burst(b.x + b.w / 2, b.y + b.h / 2, 'warp');
     const inset = this.H * PHYS.aspect * PHYS.hitboxInset;
     b.x = p.dest.x + inset;
@@ -853,12 +1066,16 @@ export class Game {
     else if (this.flapTimer > 0) anim = 'flap';
     else if (!this.ground) anim = this.body.vy < 0 ? 'jump' : 'fall';
     else if (this.peckTimer > 0) anim = 'peck';
+    else if (this.joyTimer > 0) anim = 'joy';
     else if (Math.abs(this.body.vx) > this.H * 0.5) anim = 'walk';
     this.penguin.draw(x - inset, y, this.facing, anim);
+    this.bubble.place(x + this.body.w / 2 - window.scrollX, y - window.scrollY);
     if (this.insetFrames-- <= 0) {
       this.insetFrames = 15;
       this.topInset = measureTopInset();
       this.compass.setTopInset(this.topInset);
+      this.layer.uiHost.style.setProperty('--pxe-top', `${this.topInset}px`);
+      this.hud.invalidate();
     }
     if (this.state === 'running') this.camera(false);
     this.raiseOverHeader(y);
@@ -901,9 +1118,10 @@ export class Game {
 
   /** Scrolls the page so the penguin stays inside a band of the viewport. */
   private camera(snap: boolean): void {
-    // The band starts under the page's fixed/sticky header.
+    // The band starts under the page's fixed/sticky header and ends above
+    // the touch pad, so the penguin is never under the player's thumbs.
     const inset = this.topInset;
-    const vh = window.innerHeight - inset;
+    const vh = Math.max(this.H * 4, window.innerHeight - inset - this.pad.bottomInset());
     const vw = window.innerWidth;
     const cx = this.body.x + this.body.w / 2;
     const cy = this.body.y + this.H / 2;
@@ -938,7 +1156,12 @@ export class Game {
 
   private win(): void {
     this.setState('won');
+    this.guideEvent('won');
+    this.sound.play('win');
     this.updateFlag();
+    this.bubble.hide();
+    this.pad.pulse(null);
+    this.celebrate();
     // Show the planted flag: the camera stops following once the game is won.
     this.topInset = measureTopInset();
     this.camera(true);
@@ -954,19 +1177,33 @@ export class Game {
     this.toasts.clear();
     this.panels.show(
       'win',
-      'Page conquise',
-      `<p class="lead">Le drapeau flotte sur le titre.</p>
+      'Page conquise !',
+      `<div class="story-art win-art">${FLAG_SVG}</div>
        <dl class="stats">
          <div><dt>Temps</dt><dd>${time}</dd></div>
          <div><dt>Poissons</dt><dd>${this.fish.collected}/${this.fish.total}</dd></div>
-         <div><dt>Page gelée</dt><dd>${pct} %</dd></div>
-       </dl>`,
+         <div><dt>Page conquise</dt><dd>${pct} %</dd></div>
+       </dl>
+       <p class="story-text ending">${ENDING}</p>`,
       [
         { label: 'Rejouer', key: 'Entrée', primary: true, run: () => this.reset() },
         { label: 'Quitter', key: 'P', run: () => this.options.onQuit() },
       ],
     );
     this.layer.announce(`Page conquise en ${time}, ${pct} % de la page gelée. Entrée pour rejouer, P pour quitter.`);
+  }
+
+  /** Win: confetti from the flag, frost running down the page. */
+  private celebrate(): void {
+    const line = this.goalLines()[0];
+    if (line) this.fx.burst(line.x + line.w, line.y - this.H, 'confetti');
+    if (this.reducedMotion) return;
+    const sweep = document.createElement('div');
+    sweep.className = 'frost-sweep';
+    sweep.style.height = `${this.scan.pageHeight}px`;
+    sweep.style.width = `${this.scan.pageWidth}px`;
+    this.fxLayer.append(sweep);
+    window.setTimeout(() => sweep.remove(), 1500);
   }
 
   private objective(): string {
@@ -982,6 +1219,7 @@ export class Game {
       takeover: this.freeze.percent,
       seconds: this.seconds,
       objective: this.objective(),
+      muted: this.sound.muted,
     });
     const host = this.layer.host.dataset;
     host.fish = `${this.fish.collected}/${this.fish.total}`;

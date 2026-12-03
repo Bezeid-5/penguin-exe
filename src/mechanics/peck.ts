@@ -64,6 +64,11 @@ export class Pecks {
     return null;
   }
 
+  /** True if one of `points` (document px) is on a word that can be pecked. */
+  canPeck(points: readonly { x: number; y: number }[]): boolean {
+    return points.some((p) => this.wordAt(p.x, p.y) !== null);
+  }
+
   /** Re-places every mark on its word (after a rescan). */
   layout(): void {
     this.marks = this.marks.filter((m) => {

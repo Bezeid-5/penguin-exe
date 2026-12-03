@@ -8,7 +8,8 @@ page !"**.
 > bottom of the page and climbs its text lines and elements up to the main
 > title, collecting the fish hidden in the text and freezing what it lands on.
 > Lists are ladders, same-page links are portals, and an X-ray view shows how
-> the page became a level. See
+> the page became a level. It plays with a keyboard or a touch screen, with a
+> short story, a guide and sound. See
 > [docs/DESIGN.md](docs/DESIGN.md) for the design and what is implemented.
 > The full README comes with the final delivery.
 
@@ -33,28 +34,36 @@ npm run preview      # serve the production build
 Browser checks are done manually (or with an MCP browser tool) on the
 running dev server. They are not part of the repository.
 
-On the demo page, press `P` or click "Libérer le pingouin" to start.
+On the demo page, press `P` or click "Libérer le pingouin" to start. A short
+story (3 cards, skippable) opens the first game, then a guide teaches the
+controls while playing: move, jump, eat a fish, climb to the title. It can be
+skipped, and replayed from the pause menu.
 
-| Key | Action |
-|---|---|
-| `←` `→` / `A` `D` | Move |
-| `Espace` / `↑` / `W` | Jump (hold for a higher jump) |
-| `Espace` in the air | Wing flap: a small second jump, once per jump |
-| `Espace` against a block's side | Wall jump (hold toward the side to cling and slide) |
-| `↓` / `S` | Drop through a line of text |
-| `↑` / `↓` on a list | Climb the list's ladder (`Espace` jumps off) |
-| `E` on a link | Take the portal to the link's target |
-| `F` | Peck the word in front of the beak (or under the feet) |
-| `X` | X-ray view: what each element became in the game |
-| `H` | Help (controls), pauses the game |
-| `Entrée` | Start, resume, play again |
-| `Échap` | Pause / resume |
-| `R` | Restart |
-| `P` | Start / stop the game (demo page only; on another page, use `toggle()`) |
+Goal: start at the bottom of the page, eat every fish hidden in the text, then
+climb up to the main title to plant the flag.
 
-Goal: start at the bottom of the page, collect every fish hidden in the text,
-then climb up to the main title to plant the flag. Keys are positional, so `WASD` is `ZQSD` on an AZERTY
-keyboard. Touch controls are not available yet.
+Three commands, on a keyboard or a touch screen:
+
+| Command | Keyboard | Touch |
+|---|---|---|
+| Move | `←` `→` / `A` `D` | stick (left thumb, appears under it) |
+| Jump (hold: higher) | `Espace` / `↑` / `W` | Saut button |
+| Wing flap (once per jump) | `Espace` in the air | Saut in the air |
+| Wall jump | `Espace` against a block's side | Saut against a block's side |
+| Climb a list / drop through a line | `↑` `↓` / `S` | stick up / down |
+| Act: take a link's portal, or peck a word | `E` | Action button (shown only when there is something to do) |
+| Pause menu (help, guide, X-ray, sound, restart, quit) | `Échap` / `H` | ⏸ button |
+| Sound on/off | `M` | 🔊 button |
+
+Shortcuts: `X` X-ray view, `R` restart, `Entrée` next / resume / play again,
+`P` start or stop the game (demo page only; on another page, use `toggle()`).
+Keys are positional, so `WASD` is `ZQSD` on an AZERTY keyboard.
+
+The touch pad shows on touch screens (or at the first touch) and hides at the
+first game key. Only the pad's own gestures are blocked; the page still
+scrolls and zooms elsewhere. Sounds are synthesized in the browser (Web
+Audio, no audio files); the on/off choice is saved in `localStorage`
+(`pxe-sound`), like the guide (`pxe-guide-done`).
 
 ## Integration in another page
 
