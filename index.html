@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="penguin-exe : un pingouin prend le contrôle de la page. Défi Nuit de l'Info 2026." />
+    <title>penguin-exe : le pingouin prend la page</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐧</text></svg>" />
+  </head>
+  <body>
+    <!--
+      Demo page. It plays the role of the main-challenge app, whose subject is
+      secret until the night starts. Its content deliberately mixes the elements
+      the game uses: headings, long and short paragraphs, lists, a form, buttons,
+      in-page links, <details>, a figure, and a sticky header (which must NOT be
+      a collider: design amendment 3).
+    -->
+    <header class="site-header">
+      <a class="logo" href="#top">Station Polaire</a>
+      <nav aria-label="Navigation principale">
+        <a href="#mission">Mission</a>
+        <a href="#journal">Journal</a>
+        <a href="#contact">Contact</a>
+      </nav>
+      <button id="pxe-toggle" type="button" aria-pressed="false">🐧 Libérer le pingouin</button>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <h1>Bienvenue à la Station Polaire</h1>
+        <p class="lead">
+          Une page web tout à fait ordinaire : des titres, des paragraphes, des listes et un formulaire.
+          Enfin, ordinaire… jusqu'à ce que quelqu'un appuie sur <kbd>P</kbd>.
+        </p>
+      </section>
+
+      <section id="mission">
+        <h2>Notre mission</h2>
+        <p>
+          La Station Polaire étudie la banquise et ses habitants. Chaque jour, nos équipes relèvent la
+          température de l'eau, comptent les colonies et publient leurs observations sur ce site. Les
+          données sont ouvertes, documentées et réutilisables par tous.
+        </p>
+        <p>Court paragraphe.</p>
+        <ul class="facts">
+          <li>Températures relevées toutes les heures</li>
+          <li>Trois colonies suivies depuis 2019</li>
+          <li>Plus de 4 000 photos annotées</li>
+          <li>Un pingouin un peu trop curieux</li>
+        </ul>
+      </section>
+
+      <section id="journal">
+        <h2>Journal de bord</h2>
+        <article class="card">
+          <h3>Jour 12 : tempête de neige</h3>
+          <p>
+            Les vents ont soufflé à plus de 90 km/h. Les capteurs ont tenu bon, mais l'antenne principale
+            a dû être redressée deux fois. Personne n'a vu le pingouin entrer dans la salle des serveurs.
+          </p>
+          <details>
+            <summary>Lire la suite</summary>
+            <p>Le lendemain, un fichier nommé <code>penguin.exe</code> est apparu sur le bureau du serveur.</p>
+          </details>
+        </article>
+        <article class="card">
+          <h3>Jour 13 : comportement étrange du site</h3>
+          <ol>
+            <li>Les titres semblent plus glissants que d'habitude.</li>
+            <li>Des poissons apparaissent entre les mots.</li>
+            <li>Le lien « <a href="#contact">nous écrire</a> » mène… quelque part.</li>
+          </ol>
+        </article>
+        <figure class="figure">
+          <div class="figure-art" role="img" aria-label="Illustration : un iceberg sous un ciel arctique"></div>
+          <figcaption>L'iceberg n° 7, vu depuis la station.</figcaption>
+        </figure>
+      </section>
+
+      <section id="contact">
+        <h2>Nous écrire</h2>
+        <form class="contact-form" action="#" onsubmit="return false">
+          <label for="name">Nom</label>
+          <input id="name" name="name" type="text" autocomplete="name" />
+          <label for="message">Message</label>
+          <textarea id="message" name="message" rows="3"></textarea>
+          <div class="form-actions">
+            <button type="submit">Envoyer</button>
+            <button type="reset" class="secondary">Effacer</button>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>Station Polaire, page de démonstration du projet penguin-exe (Nuit de l'Info 2026).</p>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
